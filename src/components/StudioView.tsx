@@ -4,10 +4,13 @@ import {
   ArrowRight,
   BookmarkPlus,
   CheckCircle2,
+  Columns2,
   Database,
   Download,
   FileUp,
   Layers,
+  Maximize2,
+  Rows2,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
@@ -49,10 +52,12 @@ interface StudioViewProps {
   result: CompressionResult;
   onSaveRun: () => void;
   onOpenVault: (refId: string) => void;
+  onToast: (msg: string) => void;
 }
 
-type OutputTab = 'output' | 'signals' | 'diff' | 'trace';
+type OutputTab = 'output' | 'diff' | 'signals' | 'trace';
 type SnippetTab = 'curl' | 'ts' | 'mcp';
+type LayoutMode = 'split' | 'focus' | 'stacked';
 
 export function StudioView({
   input,
@@ -74,9 +79,11 @@ export function StudioView({
   result,
   onSaveRun,
   onOpenVault,
+  onToast,
 }: StudioViewProps) {
   const [outputTab, setOutputTab] = useState<OutputTab>('output');
   const [snippetTab, setSnippetTab] = useState<SnippetTab>('curl');
+  const [layout, setLayout] = useState<LayoutMode>('split');
   const [showControls, setShowControls] = useState(true);
   const [savedToast, setSavedToast] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -90,6 +97,7 @@ export function StudioView({
     reader.onload = () => {
       if (typeof reader.result === 'string') {
         onInputChange(reader.result);
+        onToast(`Loaded ${file.name} (${reader.result.length.toLocaleString()} chars)`);
       }
     };
     reader.readAsText(file);
@@ -103,18 +111,20 @@ export function StudioView({
     a.download = `headspace-compressed-${result.contentKind}.txt`;
     a.click();
     URL.revokeObjectURL(url);
+    onToast(`Downloaded compressed ${result.contentKind.toUpperCase()} output`);
   };
 
   const handleSave = () => {
     onSaveRun();
     setSavedToast(true);
-    setTimeout(() => setSavedToast(false), 1800);
+    onToast(`Logged ${result.engine} run (−${result.compressionPct}%) to Analytics & Vault`);
+    setTimeout(() => setSavedToast(false), 1600);
   };
 
   const diffLines = useMemo(() => {
     const origSet = new Set(result.original.split('\n').map((l) => l.trim()));
     const compLines = result.compressed.split('\n');
-    return compLines.slice(0, 160).map((line, i) => {
+    return compLines.slice(0, 180).map((line, i) => {
       const t = line.trim();
       const isMeta =
         t.startsWith('# [') ||
@@ -125,7 +135,7 @@ export function StudioView({
         t.includes('merged near-duplicates');
       const isCritical = /\b(FATAL|PANIC|ERROR|503|2840|exception)\b/i.test(t);
       const isVerbatim = t.length > 0 && origSet.has(t);
-      return { line, i, isMeta, isCritical, isVerbatim };
+      return { line, num: i + 1, isMeta, isCritical, isVerbatim };
     });
   }, [result.original, result.compressed]);
 
@@ -144,8 +154,7 @@ export function StudioView({
 const result = compress(toolPayload, {
   mode: '${mode}',
   modelId: '${modelId}',
-  ${targetBudget > 0 ? `targetBudget: ${targetBudget},` : ''}
-  outputShaper: ${outputShaper},
+  ${targetBudget > 0 ? `targetBudget: ${targetBudget},\n  ` : ''}outputShaper: ${outputShaper},
   verbosityLevel: ${verbosityLevel},
 });
 
@@ -155,12 +164,7 @@ console.log('Vault Ref:', result.vaultRef?.refId);`;
     return JSON.stringify(
       {
         tool: 'headspace_compress',
-        arguments: {
-          mode,
-          modelId,
-          enableVault: true,
-          outputShaper,
-        },
+        arguments: { mode, modelId, enableVault: true, outputShaper },
         responseMeta: {
           refId: result.vaultRef?.refId ?? null,
           engine: result.engine,
@@ -175,68 +179,92 @@ console.log('Vault Ref:', result.vaultRef?.refId);`;
   }, [input, mode, modelId, targetBudget, outputShaper, verbosityLevel, snippetTab, result]);
 
   const signalTone = (kind: string): 'rose' | 'amber' | 'cyan' | 'accent' | 'neutral' => {
-    if (kind === 'fatal') return 'rose';
-    if (kind === 'error') return 'rose';
+    if (kind === 'fatal' || kind === 'error') return 'rose';
     if (kind === 'warning' || kind === 'outlier') return 'amber';
     if (kind === 'signature' || kind === 'hunk') return 'cyan';
     return 'accent';
   };
 
   return (
-    <div className="hs-fade-in flex flex-col gap-5">
-      {/* Compact Hero Header */}
-      <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
-        <div>
-          <div className="mb-2 flex flex-wrap items-center gap-2">
+    <div className="hs-fade-in flex flex-col gap-3.5">
+      {/* Compact Hero Row — Maximizes Above-the-Fold Editor Space */}
+      <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-xl font-bold tracking-tight text-[var(--hs-text)] sm:text-2xl">
+              Context Compression Studio
+            </h1>
             <Badge tone="accent">
-              <Sparkles className="h-3 w-3" /> In-Browser Engine · Zero Network
+              <Sparkles className="h-3 w-3" /> In-Browser · Zero Network
             </Badge>
-            <Badge tone="cyan">Reversible CCR Vault</Badge>
             {result.cacheReport.issues.length > 0 && (
               <Badge tone="amber">
-                Cache Warning: {result.cacheReport.issues.length} volatile marker
+                {result.cacheReport.issues.length} cache alert{result.cacheReport.issues.length === 1 ? '' : 's'}
               </Badge>
             )}
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-[var(--hs-text)] sm:text-3xl">
-            Context Compression Studio
-          </h1>
-          <p className="mt-1 max-w-2xl text-sm text-[var(--hs-text-muted)]">
-            Trim bloated tool outputs, JSON arrays, server logs, code, diffs, and RAG chunks before
-            they reach the LLM — keeping critical signals byte-for-byte intact.
+          <p className="mt-0.5 text-xs text-[var(--hs-text-muted)]">
+            Compress tool outputs, JSON arrays, logs, code, diffs &amp; RAG chunks while keeping critical signals verbatim.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {/* Layout Switcher */}
+          <div className="hidden sm:inline-flex items-center rounded-lg border border-[var(--hs-border)] bg-[var(--hs-surface)] p-0.5">
+            {(
+              [
+                { id: 'split', icon: Columns2, title: 'Split view' },
+                { id: 'stacked', icon: Rows2, title: 'Stacked view' },
+                { id: 'focus', icon: Maximize2, title: 'Focus output' },
+              ] as Array<{ id: LayoutMode; icon: typeof Columns2; title: string }>
+            ).map(({ id, icon: Icon, title }) => (
+              <button
+                key={id}
+                type="button"
+                title={title}
+                aria-label={title}
+                onClick={() => setLayout(id)}
+                className={`rounded-md p-1.5 transition-colors ${
+                  layout === id
+                    ? 'bg-[var(--hs-surface-hover)] text-[var(--hs-accent)]'
+                    : 'text-[var(--hs-text-dim)] hover:text-[var(--hs-text)]'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+              </button>
+            ))}
+          </div>
+
           <button
             type="button"
             onClick={() => setShowControls((v) => !v)}
-            className="hs-btn-ghost inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium"
+            className="hs-btn-ghost inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium whitespace-nowrap"
           >
             <SlidersHorizontal className="h-3.5 w-3.5" />
-            {showControls ? 'Hide Controls' : 'Tune Engine'}
+            {showControls ? 'Hide Controls' : 'Controls'}
           </button>
+
           <button
             type="button"
             onClick={handleSave}
-            className="hs-btn-primary inline-flex items-center gap-1.5 px-3.5 py-2 text-xs"
+            className="hs-btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs whitespace-nowrap"
           >
             {savedToast ? (
               <>
-                <CheckCircle2 className="h-3.5 w-3.5" /> Logged to Analytics
+                <CheckCircle2 className="h-3.5 w-3.5" /> Logged
               </>
             ) : (
               <>
-                <BookmarkPlus className="h-3.5 w-3.5" /> Log Run to Analytics
+                <BookmarkPlus className="h-3.5 w-3.5" /> Log Run
               </>
             )}
           </button>
         </div>
       </div>
 
-      {/* Scenario Selector Strip */}
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="mr-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--hs-text-dim)]">
+      {/* Presets Strip */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="mr-1 text-[10.5px] font-semibold uppercase tracking-wider text-[var(--hs-text-dim)]">
           Presets
         </span>
         {PRESET_SCENARIOS.map((preset) => {
@@ -245,10 +273,13 @@ console.log('Vault Ref:', result.vaultRef?.refId);`;
             <button
               key={preset.id}
               type="button"
-              onClick={() => onSelectPreset(preset)}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
+              onClick={() => {
+                onSelectPreset(preset);
+                onToast(`Loaded ${preset.title}`);
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11.5px] font-medium transition-all ${
                 active
-                  ? 'border-[var(--hs-accent-border)] bg-[var(--hs-accent-soft)] text-[var(--hs-accent)]'
+                  ? 'border-[var(--hs-accent-border)] bg-[var(--hs-accent-soft)] text-[var(--hs-accent)] shadow-xs'
                   : 'border-[var(--hs-border)] bg-[var(--hs-surface)] text-[var(--hs-text-muted)] hover:border-[var(--hs-border-strong)] hover:text-[var(--hs-text)]'
               }`}
             >
@@ -267,92 +298,96 @@ console.log('Vault Ref:', result.vaultRef?.refId);`;
         <button
           type="button"
           onClick={() => fileRef.current?.click()}
-          className="hs-btn-ghost ml-auto inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium"
+          className="hs-btn-ghost ml-auto inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium"
         >
-          <FileUp className="h-3.5 w-3.5" /> Upload File
+          <FileUp className="h-3.5 w-3.5" /> Upload
         </button>
       </div>
 
-      {/* Real-time Telemetry Strip */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <StatCard
-          label="Tokens Before"
-          value={result.tokensBefore.toLocaleString()}
-          sub={`${result.bytesBefore.toLocaleString()} UTF-8 bytes`}
-        />
-        <StatCard
-          label="Tokens After"
-          value={result.tokensAfter.toLocaleString()}
-          sub={`${result.bytesAfter.toLocaleString()} bytes (${retainedPct.toFixed(0)}% kept)`}
-          tone="cyan"
-        />
-        <StatCard
-          label="Tokens Saved"
-          value={`${result.compressionPct}%`}
-          sub={`−${result.tokensSaved.toLocaleString()} tokens eliminated`}
-          tone={result.compressionPct > 0 ? 'accent' : 'neutral'}
-          icon={<Zap className="h-3.5 w-3.5 text-[var(--hs-accent)]" />}
-        />
-        <StatCard
-          label="Engine & Latency"
-          value={result.engine}
-          sub={`${result.latencyMs.toFixed(2)} ms · ${Math.round(result.detectionConfidence * 100)}% conf`}
-          icon={<Activity className="h-3.5 w-3.5 text-[var(--hs-cyan)]" />}
-        />
-        <StatCard
-          label={`Saved / 1K Calls`}
-          value={formatUsd(result.estimatedSavedPer1kUsd)}
-          sub={`${formatUsd(result.estimatedSavedPer1mUsd)} / 1M · ${model.label}`}
-          tone={result.estimatedSavedPer1kUsd > 0 ? 'accent' : 'neutral'}
-        />
-      </div>
-
-      {/* Token Compression Visual Ratio Bar */}
-      <div className="hs-card-flat px-4 py-3">
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex items-center gap-2 font-medium text-[var(--hs-text)]">
-            <span>Context Footprint</span>
-            <ArrowRight className="h-3.5 w-3.5 text-[var(--hs-text-dim)]" />
-            <span className="font-mono text-[var(--hs-accent)]">
-              {result.tokensBefore.toLocaleString()} → {result.tokensAfter.toLocaleString()} tokens
-            </span>
-          </div>
-          <div className="flex items-center gap-3 text-[11px] text-[var(--hs-text-muted)]">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-[var(--hs-cyan)]" /> Sent ({retainedPct.toFixed(1)}%)
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-[var(--hs-accent)]" /> Saved ({result.compressionPct}%)
-            </span>
-          </div>
+      {/* Compact Unified KPI + Footprint Strip */}
+      <div className="flex flex-col gap-2.5">
+        <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-5">
+          <StatCard
+            compact
+            label="Before"
+            value={`${result.tokensBefore.toLocaleString()} tok`}
+            sub={`${result.bytesBefore.toLocaleString()} bytes`}
+          />
+          <StatCard
+            compact
+            label="After"
+            value={`${result.tokensAfter.toLocaleString()} tok`}
+            sub={`${retainedPct.toFixed(0)}% retained`}
+            tone="cyan"
+          />
+          <StatCard
+            compact
+            label="Reduction"
+            value={`${result.compressionPct}%`}
+            sub={`−${result.tokensSaved.toLocaleString()} tokens`}
+            tone={result.compressionPct > 0 ? 'accent' : 'neutral'}
+            icon={<Zap className="h-3.5 w-3.5 text-[var(--hs-accent)]" />}
+          />
+          <StatCard
+            compact
+            label="Router & Speed"
+            value={result.engine}
+            sub={`${result.latencyMs.toFixed(2)} ms · ${Math.round(result.detectionConfidence * 100)}% conf`}
+            icon={<Activity className="h-3.5 w-3.5 text-[var(--hs-cyan)]" />}
+          />
+          <StatCard
+            compact
+            label="Saved / 1K Calls"
+            value={formatUsd(result.estimatedSavedPer1kUsd)}
+            sub={`${formatUsd(result.estimatedSavedPer1mUsd)}/1M · ${model.label}`}
+            tone={result.estimatedSavedPer1kUsd > 0 ? 'accent' : 'neutral'}
+          />
         </div>
-        <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-[var(--hs-code-bg)] border border-[var(--hs-border)]">
-          <div
-            className="h-full bg-[var(--hs-cyan)] transition-all duration-300"
-            style={{ width: `${retainedPct}%` }}
-          />
-          <div
-            className="h-full bg-[var(--hs-accent)] transition-all duration-300"
-            style={{ width: `${result.compressionPct}%` }}
-          />
+
+        {/* Inline Footprint Meter */}
+        <div className="hs-card-flat flex flex-wrap items-center gap-3 px-3.5 py-2">
+          <div className="flex items-center gap-1.5 text-[11px] font-medium whitespace-nowrap">
+            <span className="text-[var(--hs-text-muted)]">Footprint</span>
+            <ArrowRight className="h-3 w-3 text-[var(--hs-text-dim)]" />
+            <span className="font-mono text-[var(--hs-accent)] tabular-nums">
+              {result.tokensBefore.toLocaleString()} → {result.tokensAfter.toLocaleString()}
+            </span>
+          </div>
+          <div className="flex h-2 flex-1 min-w-[140px] overflow-hidden rounded-full border border-[var(--hs-border)] bg-[var(--hs-code-bg)]">
+            <div
+              className="h-full bg-[var(--hs-cyan)] transition-all duration-300"
+              style={{ width: `${retainedPct}%` }}
+            />
+            <div
+              className="h-full bg-[var(--hs-accent)] transition-all duration-300"
+              style={{ width: `${result.compressionPct}%` }}
+            />
+          </div>
+          <div className="hidden sm:flex items-center gap-3 text-[10.5px] text-[var(--hs-text-dim)]">
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2 w-2 rounded-full bg-[var(--hs-cyan)]" /> Sent {retainedPct.toFixed(0)}%
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2 w-2 rounded-full bg-[var(--hs-accent)]" /> Saved {result.compressionPct}%
+            </span>
+          </div>
         </div>
       </div>
 
       {/* Tunable Controls Bar */}
       {showControls && (
-        <div className="hs-card-flat grid gap-4 p-4 sm:grid-cols-2 xl:grid-cols-[1.35fr_1.15fr_1.15fr_0.85fr_1.2fr]">
-          {/* Mode */}
-          <div className="flex flex-col gap-1.5 min-w-0">
-            <label className="text-[11px] font-semibold uppercase tracking-wider text-[var(--hs-text-dim)]">
+        <div className="hs-card-flat grid gap-3 p-3.5 sm:grid-cols-2 xl:grid-cols-[1.35fr_1.15fr_1.15fr_0.85fr_1.2fr]">
+          <div className="flex flex-col gap-1 min-w-0">
+            <label className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--hs-text-dim)]">
               Compression Mode
             </label>
-            <div className="grid grid-cols-3 gap-1 rounded-lg border border-[var(--hs-border)] bg-[var(--hs-code-bg)] p-1">
+            <div className="grid grid-cols-3 gap-1 rounded-lg border border-[var(--hs-border)] bg-[var(--hs-code-bg)] p-0.5">
               {(['safe', 'balanced', 'aggressive'] as CompressionMode[]).map((m) => (
                 <button
                   key={m}
                   type="button"
                   onClick={() => onModeChange(m)}
-                  className={`rounded-md px-1.5 py-1.5 text-[11px] font-medium capitalize whitespace-nowrap transition-colors ${
+                  className={`rounded-md px-1.5 py-1 text-[11px] font-medium capitalize whitespace-nowrap transition-colors ${
                     mode === m
                       ? 'bg-[var(--hs-accent)] text-[var(--hs-accent-ink)]'
                       : 'text-[var(--hs-text-muted)] hover:text-[var(--hs-text)]'
@@ -364,9 +399,8 @@ console.log('Vault Ref:', result.vaultRef?.refId);`;
             </div>
           </div>
 
-          {/* Model Pricing */}
-          <div className="flex flex-col gap-1.5">
-            <label className="text-[11px] font-semibold uppercase tracking-wider text-[var(--hs-text-dim)]">
+          <div className="flex flex-col gap-1">
+            <label className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--hs-text-dim)]">
               Target Model
             </label>
             <select
@@ -382,9 +416,8 @@ console.log('Vault Ref:', result.vaultRef?.refId);`;
             </select>
           </div>
 
-          {/* Classifier Override */}
-          <div className="flex flex-col gap-1.5">
-            <label className="text-[11px] font-semibold uppercase tracking-wider text-[var(--hs-text-dim)]">
+          <div className="flex flex-col gap-1">
+            <label className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--hs-text-dim)]">
               Content Router
             </label>
             <select
@@ -392,7 +425,7 @@ console.log('Vault Ref:', result.vaultRef?.refId);`;
               onChange={(e) => onForceKindChange(e.target.value as ContentKind | 'auto')}
               className="hs-input px-2.5 py-1.5 text-xs"
             >
-              <option value="auto">Auto-detect ({result.contentKind.toUpperCase()})</option>
+              <option value="auto">Auto ({result.contentKind.toUpperCase()})</option>
               <option value="logs">Logs (LogSift)</option>
               <option value="json">JSON (ArrayForge)</option>
               <option value="code">Code (SyntaxFold)</option>
@@ -403,14 +436,13 @@ console.log('Vault Ref:', result.vaultRef?.refId);`;
             </select>
           </div>
 
-          {/* Target Budget */}
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center justify-between text-[11px]">
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center justify-between text-[10.5px]">
               <span className="font-semibold uppercase tracking-wider text-[var(--hs-text-dim)]">
-                Token Budget
+                Budget
               </span>
               <span className="font-mono text-[var(--hs-text-muted)]">
-                {targetBudget === 0 ? 'Off' : `${targetBudget} tok`}
+                {targetBudget === 0 ? 'Auto' : `${targetBudget} tok`}
               </span>
             </div>
             <input
@@ -424,12 +456,11 @@ console.log('Vault Ref:', result.vaultRef?.refId);`;
             />
           </div>
 
-          {/* Output Shaper */}
-          <div className="flex flex-col gap-1.5">
+          <div className="flex flex-col gap-1">
             <div className="flex items-center justify-between">
               <label
                 htmlFor="output-shaper-toggle"
-                className="text-[11px] font-semibold uppercase tracking-wider text-[var(--hs-text-dim)]"
+                className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--hs-text-dim)]"
               >
                 Output Shaper
               </label>
@@ -438,17 +469,17 @@ console.log('Vault Ref:', result.vaultRef?.refId);`;
                 type="checkbox"
                 checked={outputShaper}
                 onChange={(e) => onOutputShaperChange(e.target.checked)}
-                className="accent-emerald h-4 w-4"
+                className="accent-emerald h-3.5 w-3.5"
               />
             </div>
-            <div className="grid grid-cols-3 gap-1 rounded-lg border border-[var(--hs-border)] bg-[var(--hs-code-bg)] p-1">
+            <div className="grid grid-cols-3 gap-1 rounded-lg border border-[var(--hs-border)] bg-[var(--hs-code-bg)] p-0.5">
               {([1, 2, 3] as Array<1 | 2 | 3>).map((lvl) => (
                 <button
                   key={lvl}
                   type="button"
                   disabled={!outputShaper}
                   onClick={() => onVerbosityLevelChange(lvl)}
-                  className={`rounded-md px-1.5 py-1.5 text-[11px] font-medium whitespace-nowrap transition-colors disabled:opacity-40 ${
+                  className={`rounded-md px-1.5 py-1 text-[11px] font-medium whitespace-nowrap transition-colors disabled:opacity-40 ${
                     verbosityLevel === lvl && outputShaper
                       ? 'bg-[var(--hs-cyan-soft)] text-[var(--hs-cyan)] border border-[color-mix(in_srgb,var(--hs-cyan)_35%,transparent)]'
                       : 'text-[var(--hs-text-muted)]'
@@ -462,53 +493,69 @@ console.log('Vault Ref:', result.vaultRef?.refId);`;
         </div>
       )}
 
-      {/* Main Side-by-Side Workbench */}
-      <div className="grid gap-4 xl:grid-cols-2">
-        {/* Input Pane */}
-        <section className="hs-card flex flex-col overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--hs-border)] px-4 py-3">
-            <div className="flex items-center gap-2">
-              <Layers className="h-4 w-4 text-[var(--hs-text-muted)]" />
-              <h2 className="text-sm font-semibold text-[var(--hs-text)]">Raw Input Payload</h2>
-              <Badge tone="neutral">{input.split('\n').length} lines</Badge>
+      {/* Main Workbench */}
+      <div
+        className={`grid gap-3.5 ${
+          layout === 'split' ? 'xl:grid-cols-2' : 'grid-cols-1'
+        }`}
+      >
+        {/* Input Pane (hidden only in Focus Output mode) */}
+        {layout !== 'focus' && (
+          <section className="hs-card flex flex-col overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--hs-border)] px-4 py-2.5">
+              <div className="flex items-center gap-2">
+                <Layers className="h-4 w-4 text-[var(--hs-text-muted)]" />
+                <h2 className="text-xs font-semibold uppercase tracking-wide text-[var(--hs-text)]">
+                  Raw Input Payload
+                </h2>
+                <Badge tone="neutral">{input.split('\n').length} lines</Badge>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <CopyButton
+                  value={input}
+                  label="Copy"
+                  onCopied={() => onToast('Copied raw payload to clipboard')}
+                />
+                <button
+                  type="button"
+                  onClick={() => onInputChange('')}
+                  className="hs-btn-ghost px-2.5 py-1 text-xs"
+                >
+                  Clear
+                </button>
+              </div>
             </div>
-            <div className="flex items-center gap-2">
-              <CopyButton value={input} label="Copy" />
-              <button
-                type="button"
-                onClick={() => onInputChange('')}
-                className="hs-btn-ghost px-2.5 py-1.5 text-xs"
-              >
-                Clear
-              </button>
+            <div
+              className="flex-1 p-2.5"
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                handleFileUpload(e.dataTransfer.files?.[0]);
+              }}
+            >
+              <textarea
+                value={input}
+                onChange={(e) => onInputChange(e.target.value)}
+                spellCheck={false}
+                aria-label="Raw payload to compress"
+                placeholder="Paste raw JSON arrays, server logs, source code, git diffs, RAG chunks, or drop a file here..."
+                className={`hs-input hs-scroller w-full resize-none p-3 font-mono text-[12px] leading-relaxed ${
+                  layout === 'stacked' ? 'h-[260px]' : 'h-[430px]'
+                }`}
+              />
             </div>
-          </div>
-          <div
-            className="flex-1 p-3"
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={(e) => {
-              e.preventDefault();
-              handleFileUpload(e.dataTransfer.files?.[0]);
-            }}
-          >
-            <textarea
-              value={input}
-              onChange={(e) => onInputChange(e.target.value)}
-              spellCheck={false}
-              aria-label="Raw payload to compress"
-              placeholder="Paste raw JSON arrays, server logs, source code, git diffs, RAG chunks, or drop a file here..."
-              className="hs-input hs-scroller h-[420px] w-full resize-none p-3.5 font-mono text-[12px] leading-relaxed"
-            />
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--hs-border)] bg-[var(--hs-surface-elevated)] px-4 py-2 text-[11px] text-[var(--hs-text-muted)]">
-            <span>Classifier: {result.detectionReason}</span>
-            <span className="font-mono tabular-nums">{result.tokensBefore.toLocaleString()} tok</span>
-          </div>
-        </section>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--hs-border)] bg-[var(--hs-surface-elevated)] px-4 py-2 text-[11px] text-[var(--hs-text-muted)]">
+              <span className="truncate">{result.detectionReason}</span>
+              <span className="font-mono tabular-nums shrink-0">
+                {result.tokensBefore.toLocaleString()} tok
+              </span>
+            </div>
+          </section>
+        )}
 
         {/* Output Pane */}
         <section className="hs-card flex flex-col overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--hs-border)] px-4 py-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--hs-border)] px-3.5 py-2">
             <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="Output views">
               {(
                 [
@@ -526,8 +573,8 @@ console.log('Vault Ref:', result.vaultRef?.refId);`;
                   onClick={() => setOutputTab(tab.id)}
                   className={`rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
                     outputTab === tab.id
-                      ? 'bg-[var(--hs-accent-soft)] text-[var(--hs-accent)]'
-                      : 'text-[var(--hs-text-muted)] hover:bg-[var(--hs-surface-hover)] hover:text-[var(--hs-text)]'
+                      ? 'bg-[var(--hs-accent-soft)] text-[var(--hs-accent)] border border-[var(--hs-accent-border)]'
+                      : 'border border-transparent text-[var(--hs-text-muted)] hover:bg-[var(--hs-surface-hover)] hover:text-[var(--hs-text)]'
                   }`}
                 >
                   {tab.label}
@@ -536,11 +583,15 @@ console.log('Vault Ref:', result.vaultRef?.refId);`;
             </div>
 
             <div className="flex items-center gap-1.5">
-              <CopyButton value={result.compressed} label="Copy" />
+              <CopyButton
+                value={result.compressed}
+                label="Copy"
+                onCopied={() => onToast(`Copied compressed output (−${result.compressionPct}%)`)}
+              />
               <button
                 type="button"
                 onClick={handleDownload}
-                className="hs-btn-ghost inline-flex items-center gap-1 px-2.5 py-1.5 text-xs"
+                className="hs-btn-ghost inline-flex items-center gap-1 px-2 py-1 text-xs"
                 title="Download compressed payload"
               >
                 <Download className="h-3.5 w-3.5" />
@@ -548,25 +599,29 @@ console.log('Vault Ref:', result.vaultRef?.refId);`;
             </div>
           </div>
 
-          <div className="hs-scroller h-[444px] overflow-auto p-3.5">
+          <div
+            className={`hs-scroller overflow-auto p-3 ${
+              layout === 'focus' ? 'h-[540px]' : layout === 'stacked' ? 'h-[320px]' : 'h-[450px]'
+            }`}
+          >
             {outputTab === 'output' && (
-              <div className="flex flex-col gap-3">
+              <div className="flex flex-col gap-2.5">
                 {result.skippedReason && (
                   <div className="rounded-lg border border-[var(--hs-border)] bg-[var(--hs-surface-elevated)] px-3 py-2 text-xs text-[var(--hs-text-muted)]">
                     <strong className="text-[var(--hs-text)]">Unmodified (safe):</strong>{' '}
                     {result.skippedReason}
                   </div>
                 )}
-                <pre className="rounded-lg border border-[var(--hs-border)] bg-[var(--hs-code-bg)] p-3.5 font-mono text-[12px] leading-relaxed text-[var(--hs-text)] whitespace-pre-wrap break-words">
+                <pre className="rounded-lg border border-[var(--hs-border)] bg-[var(--hs-code-bg)] p-3 font-mono text-[12px] leading-relaxed text-[var(--hs-text)] whitespace-pre-wrap break-words">
                   {result.compressed}
                 </pre>
                 {result.outputShaper.enabled && (
                   <div className="rounded-lg border border-[color-mix(in_srgb,var(--hs-cyan)_30%,transparent)] bg-[var(--hs-cyan-soft)] p-3 text-xs">
-                    <div className="mb-1 flex items-center justify-between font-semibold text-[var(--hs-cyan)]">
-                      <span>Output Shaper Tail Directive (L{result.outputShaper.level} · Cache-Safe)</span>
-                      <span className="font-mono">
+                    <div className="mb-1 flex flex-wrap items-center justify-between gap-2 font-semibold text-[var(--hs-cyan)]">
+                      <span>Output Shaper Tail (L{result.outputShaper.level} · Cache-Safe)</span>
+                      <span className="font-mono text-[11px]">
                         est. −{result.outputShaper.estimatedReductionPct[0]}% to{' '}
-                        {result.outputShaper.estimatedReductionPct[1]}% output tokens
+                        {result.outputShaper.estimatedReductionPct[1]}% output
                       </span>
                     </div>
                     <p className="font-mono text-[11px] text-[var(--hs-text)]">
@@ -578,28 +633,42 @@ console.log('Vault Ref:', result.vaultRef?.refId);`;
             )}
 
             {outputTab === 'diff' && (
-              <div className="flex flex-col gap-1 font-mono text-[11.5px] leading-relaxed">
-                {diffLines.map((row) => (
-                  <div
-                    key={row.i}
-                    className={`rounded px-2.5 py-0.5 whitespace-pre-wrap break-words ${
-                      row.isCritical
-                        ? 'border-l-2 border-[var(--hs-rose)] bg-[var(--hs-rose-soft)] text-[var(--hs-text)]'
-                        : row.isMeta
-                          ? 'border-l-2 border-[var(--hs-accent)] bg-[var(--hs-accent-soft)] text-[var(--hs-accent)]'
-                          : row.isVerbatim
-                            ? 'text-[var(--hs-text)]'
-                            : 'text-[var(--hs-text-muted)]'
-                    }`}
-                  >
-                    {row.line || ' '}
-                  </div>
-                ))}
+              <div className="flex flex-col gap-2">
+                <div className="flex flex-wrap items-center gap-3 rounded-lg border border-[var(--hs-border)] bg-[var(--hs-surface-elevated)] px-3 py-1.5 text-[10.5px] text-[var(--hs-text-muted)]">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2.5 w-1 rounded-full bg-[var(--hs-rose)]" /> Critical / Error (verbatim)
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2.5 w-1 rounded-full bg-[var(--hs-accent)]" /> Folded Summary Template
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="h-2.5 w-1 rounded-full bg-[var(--hs-text-dim)]" /> Kept Context
+                  </span>
+                </div>
+                <div className="overflow-hidden rounded-lg border border-[var(--hs-border)] bg-[var(--hs-code-bg)] font-mono text-[11.5px] leading-relaxed">
+                  {diffLines.map((row) => (
+                    <div
+                      key={row.num}
+                      className={`flex gap-3 px-2.5 py-0.5 whitespace-pre-wrap break-words ${
+                        row.isCritical
+                          ? 'border-l-2 border-[var(--hs-rose)] bg-[var(--hs-rose-soft)] text-[var(--hs-text)]'
+                          : row.isMeta
+                            ? 'border-l-2 border-[var(--hs-accent)] bg-[var(--hs-accent-soft)] text-[var(--hs-accent)]'
+                            : 'border-l-2 border-transparent text-[var(--hs-text)]'
+                      }`}
+                    >
+                      <span className="w-7 shrink-0 select-none text-right text-[var(--hs-text-dim)] opacity-70 tabular-nums">
+                        {row.num}
+                      </span>
+                      <span className="min-w-0 flex-1">{row.line || ' '}</span>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
 
             {outputTab === 'signals' && (
-              <div className="flex flex-col gap-2.5">
+              <div className="flex flex-col gap-2">
                 {result.preservedSignals.length === 0 ? (
                   <div className="flex h-64 flex-col items-center justify-center gap-2 text-center text-xs text-[var(--hs-text-muted)]">
                     <ShieldCheck className="h-8 w-8 opacity-40" />
@@ -607,10 +676,7 @@ console.log('Vault Ref:', result.vaultRef?.refId);`;
                   </div>
                 ) : (
                   result.preservedSignals.map((sig, idx) => (
-                    <div
-                      key={`${sig.label}-${idx}`}
-                      className="hs-panel flex flex-col gap-1.5 p-3"
-                    >
+                    <div key={`${sig.label}-${idx}`} className="hs-panel flex flex-col gap-1.5 p-3">
                       <div className="flex items-center justify-between gap-2">
                         <Badge tone={signalTone(sig.kind)}>{sig.kind.toUpperCase()}</Badge>
                         <span className="text-[11px] font-medium text-[var(--hs-text-muted)]">
@@ -627,12 +693,9 @@ console.log('Vault Ref:', result.vaultRef?.refId);`;
             )}
 
             {outputTab === 'trace' && (
-              <div className="flex flex-col gap-2.5">
+              <div className="flex flex-col gap-2">
                 {result.stages.map((st, idx) => (
-                  <div
-                    key={st.stage}
-                    className="hs-panel flex flex-col gap-1.5 p-3"
-                  >
+                  <div key={st.stage} className="hs-panel flex flex-col gap-1.5 p-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[var(--hs-surface-hover)] font-mono text-[10px] font-bold text-[var(--hs-text)]">
@@ -688,15 +751,15 @@ console.log('Vault Ref:', result.vaultRef?.refId);`;
         </section>
       </div>
 
-      {/* Live API & SDK Integration Snippet */}
+      {/* Integration Snippet Bar */}
       <div className="hs-card-flat overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--hs-border)] px-4 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--hs-border)] px-4 py-2">
           <div className="flex items-center gap-2">
             <Terminal className="h-4 w-4 text-[var(--hs-accent)]" />
             <span className="text-xs font-semibold text-[var(--hs-text)]">
-              Call This Exact Compression via API, SDK, or MCP
+              Call via API, SDK, or MCP
             </span>
-            <div className="ml-2 flex items-center gap-1">
+            <div className="ml-1 flex items-center gap-1">
               {(['curl', 'ts', 'mcp'] as SnippetTab[]).map((t) => (
                 <button
                   key={t}
@@ -713,9 +776,13 @@ console.log('Vault Ref:', result.vaultRef?.refId);`;
               ))}
             </div>
           </div>
-          <CopyButton value={apiSnippet} label="Copy snippet" />
+          <CopyButton
+            value={apiSnippet}
+            label="Copy snippet"
+            onCopied={() => onToast(`Copied ${snippetTab.toUpperCase()} snippet`)}
+          />
         </div>
-        <pre className="hs-scroller overflow-x-auto bg-[var(--hs-code-bg)] p-4 font-mono text-[11.5px] leading-relaxed text-[var(--hs-text)]">
+        <pre className="hs-scroller overflow-x-auto bg-[var(--hs-code-bg)] p-3.5 font-mono text-[11.5px] leading-relaxed text-[var(--hs-text)]">
           {apiSnippet}
         </pre>
       </div>

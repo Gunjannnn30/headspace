@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, Copy } from 'lucide-react';
+import { Check, CheckCircle2, Copy } from 'lucide-react';
 
 export function Badge({
   children,
@@ -36,10 +36,12 @@ export function CopyButton({
   value,
   label = 'Copy',
   className = '',
+  onCopied,
 }: {
   value: string;
   label?: string;
   className?: string;
+  onCopied?: () => void;
 }) {
   const [copied, setCopied] = useState(false);
 
@@ -47,6 +49,7 @@ export function CopyButton({
     try {
       await navigator.clipboard.writeText(value);
       setCopied(true);
+      onCopied?.();
       setTimeout(() => setCopied(false), 1600);
     } catch {
       // Fallback ignored in restricted contexts
@@ -57,7 +60,7 @@ export function CopyButton({
     <button
       type="button"
       onClick={handleCopy}
-      className={`hs-btn-ghost inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium ${className}`}
+      className={`hs-btn-ghost inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium whitespace-nowrap ${className}`}
     >
       {copied ? (
         <>
@@ -80,12 +83,14 @@ export function StatCard({
   sub,
   tone = 'neutral',
   icon,
+  compact = false,
 }: {
   label: string;
   value: string;
   sub?: string;
   tone?: 'neutral' | 'accent' | 'cyan' | 'amber' | 'rose';
   icon?: React.ReactNode;
+  compact?: boolean;
 }) {
   const valueColors: Record<string, string> = {
     neutral: 'text-[var(--hs-text)]',
@@ -96,15 +101,37 @@ export function StatCard({
   };
 
   return (
-    <div className="hs-card-flat flex flex-col gap-1.5 px-4 py-3.5">
-      <div className="flex items-center justify-between gap-2 text-[11px] font-medium uppercase tracking-wider text-[var(--hs-text-dim)]">
-        <span>{label}</span>
-        {icon && <span className="opacity-75">{icon}</span>}
+    <div
+      className={`hs-card-flat flex flex-col ${
+        compact ? 'gap-0.5 px-3.5 py-2.5' : 'gap-1.5 px-4 py-3.5'
+      }`}
+    >
+      <div className="flex items-center justify-between gap-2 text-[10.5px] font-semibold uppercase tracking-wider text-[var(--hs-text-dim)]">
+        <span className="truncate">{label}</span>
+        {icon && <span className="shrink-0 opacity-80">{icon}</span>}
       </div>
-      <div className={`text-xl font-bold tracking-tight tabular-nums ${valueColors[tone]}`}>
+      <div
+        className={`${
+          compact ? 'text-lg' : 'text-xl'
+        } font-bold tracking-tight tabular-nums leading-tight ${valueColors[tone]}`}
+      >
         {value}
       </div>
-      {sub && <div className="text-[11px] text-[var(--hs-text-muted)] truncate">{sub}</div>}
+      {sub && <div className="truncate text-[11px] text-[var(--hs-text-muted)]">{sub}</div>}
+    </div>
+  );
+}
+
+export function Toast({ message }: { message: string | null }) {
+  if (!message) return null;
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="hs-toast-in fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-xl border border-[var(--hs-accent-border)] bg-[var(--hs-surface-elevated)] px-4 py-2.5 text-xs font-medium text-[var(--hs-text)] shadow-2xl backdrop-blur-md"
+    >
+      <CheckCircle2 className="h-4 w-4 text-[var(--hs-accent)] shrink-0" />
+      <span>{message}</span>
     </div>
   );
 }

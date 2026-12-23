@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   BarChart3,
@@ -7,6 +7,9 @@ import {
   Github,
   Menu,
   Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Search,
   ShieldCheck,
   Sparkles,
   Sun,
@@ -28,28 +31,29 @@ import { BenchmarksView } from './components/BenchmarksView';
 import { ArchitectureView } from './components/ArchitectureView';
 import { AnalyticsView } from './components/AnalyticsView';
 import { DocsView } from './components/DocsView';
-
-type NavId =
-  | 'studio'
-  | 'vault'
-  | 'cache'
-  | 'benchmarks'
-  | 'architecture'
-  | 'analytics'
-  | 'docs';
+import { CommandPalette } from './components/CommandPalette';
+import type { NavId } from './components/CommandPalette';
+import { Toast } from './components/UiPrimitives';
 
 const VAULT_STORAGE_KEY = 'headspace.vault.v1';
 const HISTORY_STORAGE_KEY = 'headspace.history.v1';
 const THEME_STORAGE_KEY = 'headspace.theme.v1';
+const SIDEBAR_STORAGE_KEY = 'headspace.sidebar.collapsed.v1';
 
-const NAV_ITEMS: Array<{ id: NavId; label: string; icon: typeof Sparkles; hint: string }> = [
-  { id: 'studio', label: 'Compression Studio', icon: Sparkles, hint: 'Live workbench' },
-  { id: 'vault', label: 'Reversible Vault', icon: Database, hint: 'CCR snapshots' },
-  { id: 'cache', label: 'Cache Aligner', icon: ShieldCheck, hint: 'KV-prefix audit' },
-  { id: 'benchmarks', label: 'Benchmarks', icon: BarChart3, hint: 'Live suite & ROI' },
-  { id: 'architecture', label: 'Architecture & API', icon: Workflow, hint: 'Pipeline & /api' },
-  { id: 'analytics', label: 'Savings Analytics', icon: Activity, hint: 'Session ledger' },
-  { id: 'docs', label: 'Glossary & FAQ', icon: BookOpen, hint: 'Terms & answers' },
+const NAV_ITEMS: Array<{
+  id: NavId;
+  label: string;
+  icon: typeof Sparkles;
+  hint: string;
+  key: string;
+}> = [
+  { id: 'studio', label: 'Compression Studio', icon: Sparkles, hint: 'Live workbench', key: '1' },
+  { id: 'vault', label: 'Reversible Vault', icon: Database, hint: 'CCR snapshots', key: '2' },
+  { id: 'cache', label: 'Cache Aligner', icon: ShieldCheck, hint: 'KV-prefix audit', key: '3' },
+  { id: 'benchmarks', label: 'Benchmarks', icon: BarChart3, hint: 'Live suite & ROI', key: '4' },
+  { id: 'architecture', label: 'Architecture & API', icon: Workflow, hint: 'Pipeline & /api', key: '5' },
+  { id: 'analytics', label: 'Savings Analytics', icon: Activity, hint: 'Session ledger', key: '6' },
+  { id: 'docs', label: 'Glossary & FAQ', icon: BookOpen, hint: 'Terms & answers', key: '7' },
 ];
 
 function loadJson<T>(key: string, fallback: T): T {
@@ -65,6 +69,23 @@ export default function App() {
   const defaultPreset = PRESET_SCENARIOS[0];
   const [nav, setNav] = useState<NavId>('studio');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const showToast = useCallback((msg: string) => {
+    setToastMsg(msg);
+    setTimeout(() => {
+      setToastMsg((cur) => (cur === msg ? null : cur));
+    }, 2400);
+  }, []);
 
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     try {
@@ -92,6 +113,33 @@ export default function App() {
     }
   }, [theme]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(SIDEBAR_STORAGE_KEY, sidebarCollapsed ? '1' : '0');
+    } catch {
+      // ignore
+    }
+  }, [sidebarCollapsed]);
+
+  // Global keyboard shortcuts: Cmd/Ctrl+K palette & 1-7 navigation
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((v) => !v);
+        return;
+      }
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || paletteOpen) return;
+      if (!e.metaKey && !e.ctrlKey && !e.altKey) {
+        const hit = NAV_ITEMS.find((n) => n.key === e.key);
+        if (hit) setNav(hit.id);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [paletteOpen]);
+
   const [activePresetId, setActivePresetId] = useState(defaultPreset.id);
   const [input, setInput] = useState(defaultPreset.payload);
   const [systemPrompt, setSystemPrompt] = useState(defaultPreset.systemPrompt);
@@ -105,7 +153,6 @@ export default function App() {
   const [vaultEntries, setVaultEntries] = useState<VaultEntry[]>(() => {
     const stored = loadJson<VaultEntry[]>(VAULT_STORAGE_KEY, []);
     if (stored.length > 0) return stored;
-    // Seed initial vault with the first preset so users can immediately inspect CCR
     const init = compress(defaultPreset.payload, {
       mode: 'balanced',
       modelId: 'claude-sonnet-4',
@@ -144,12 +191,11 @@ export default function App() {
     [input, mode, modelId, forceKind, targetBudget, outputShaper, verbosityLevel, systemPrompt]
   );
 
-  // Sync vault entries to localStorage
   useEffect(() => {
     try {
       localStorage.setItem(VAULT_STORAGE_KEY, JSON.stringify(vaultEntries.slice(0, 25)));
     } catch {
-      // quota fallback
+      // ignore
     }
   }, [vaultEntries]);
 
@@ -157,7 +203,7 @@ export default function App() {
     try {
       localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(history.slice(0, 100)));
     } catch {
-      // quota fallback
+      // ignore
     }
   }, [history]);
 
@@ -198,19 +244,27 @@ export default function App() {
     setHistory((prev) => [record, ...prev].slice(0, 100));
   };
 
-  const handleSelectPreset = (preset: PresetScenario) => {
+  const handleSelectPreset = useCallback((preset: PresetScenario) => {
     setActivePresetId(preset.id);
     setInput(preset.payload);
     setSystemPrompt(preset.systemPrompt);
     setForceKind('auto');
     if (preset.defaultMode) setMode(preset.defaultMode);
-  };
+  }, []);
 
   const handleOpenVault = (refId: string) => {
     const savedId = upsertVaultEntry() ?? refId;
     setSelectedVaultRef(savedId);
     setNav('vault');
   };
+
+  const toggleTheme = useCallback(() => {
+    setTheme((t) => {
+      const next = t === 'dark' ? 'light' : 'dark';
+      showToast(`Switched to ${next === 'dark' ? 'Obsidian Dark' : 'Porcelain Light'} theme`);
+      return next;
+    });
+  }, [showToast]);
 
   const totalSessionSaved =
     history.reduce((s, r) => s + r.tokensSaved, 0) + (history.length === 0 ? result.tokensSaved : 0);
@@ -219,10 +273,19 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex bg-transparent text-[var(--hs-text)]">
-      {/* Desktop Sidebar */}
-      <aside className="hidden w-64 shrink-0 flex-col border-r border-[var(--hs-border)] bg-[var(--hs-bg-subtle)]/90 backdrop-blur-md lg:flex sticky top-0 h-screen">
-        <div className="flex items-center gap-3 border-b border-[var(--hs-border)] px-5 py-4">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--hs-accent-border)] bg-[var(--hs-accent-soft)]">
+      {/* Desktop Collapsible Sidebar */}
+      <aside
+        className={`hidden shrink-0 flex-col border-r border-[var(--hs-border)] bg-[var(--hs-bg-subtle)]/90 backdrop-blur-md transition-[width] duration-200 lg:flex sticky top-0 h-screen ${
+          sidebarCollapsed ? 'w-[72px]' : 'w-[252px]'
+        }`}
+      >
+        {/* Brand Header */}
+        <div
+          className={`flex items-center border-b border-[var(--hs-border)] py-3.5 ${
+            sidebarCollapsed ? 'justify-center px-2' : 'gap-3 px-4'
+          }`}
+        >
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--hs-accent-border)] bg-[var(--hs-accent-soft)]">
             <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none">
               <path
                 d="M4 7h16M7 12h10M10 17h4"
@@ -233,20 +296,23 @@ export default function App() {
               <circle cx="19" cy="17" r="2" fill="var(--hs-cyan)" />
             </svg>
           </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5 text-sm font-bold tracking-tight text-[var(--hs-text)]">
-              Headspace
-              <span className="rounded bg-[var(--hs-surface-elevated)] px-1.5 py-0.5 font-mono text-[9px] font-semibold text-[var(--hs-accent)]">
-                v1.0
-              </span>
+          {!sidebarCollapsed && (
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 text-sm font-bold tracking-tight text-[var(--hs-text)]">
+                Headspace
+                <span className="rounded bg-[var(--hs-surface-elevated)] px-1.5 py-0.5 font-mono text-[9px] font-semibold text-[var(--hs-accent)]">
+                  v1.1
+                </span>
+              </div>
+              <div className="truncate text-[10.5px] text-[var(--hs-text-dim)]">
+                Context Compression Studio
+              </div>
             </div>
-            <div className="truncate text-[11px] text-[var(--hs-text-dim)]">
-              Context Compression Studio
-            </div>
-          </div>
+          )}
         </div>
 
-        <nav className="flex-1 space-y-1 p-3" aria-label="Primary navigation">
+        {/* Nav Items */}
+        <nav className="flex-1 space-y-1 p-2.5" aria-label="Primary navigation">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = nav === item.id;
@@ -254,49 +320,80 @@ export default function App() {
               <button
                 key={item.id}
                 type="button"
+                title={sidebarCollapsed ? `${item.label} (${item.key})` : undefined}
                 onClick={() => setNav(item.id)}
-                className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors ${
+                className={`relative flex w-full items-center rounded-xl transition-colors ${
+                  sidebarCollapsed ? 'justify-center p-2.5' : 'gap-3 px-3 py-2'
+                } ${
                   active
                     ? 'bg-[var(--hs-accent-soft)] text-[var(--hs-accent)] border border-[var(--hs-accent-border)]'
                     : 'border border-transparent text-[var(--hs-text-muted)] hover:bg-[var(--hs-surface-hover)] hover:text-[var(--hs-text)]'
                 }`}
               >
+                {active && (
+                  <span className="absolute left-0 top-1/2 h-5 w-0.5 -translate-y-1/2 rounded-full bg-[var(--hs-accent)]" />
+                )}
                 <Icon className="h-4 w-4 shrink-0" />
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-xs font-semibold">{item.label}</div>
-                  <div
-                    className={`truncate text-[10px] ${
-                      active ? 'text-[var(--hs-accent)]/80' : 'text-[var(--hs-text-dim)]'
-                    }`}
-                  >
-                    {item.hint}
-                  </div>
-                </div>
-                {item.id === 'vault' && vaultEntries.length > 0 && (
-                  <span className="rounded-full bg-[var(--hs-surface-elevated)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--hs-cyan)]">
-                    {vaultEntries.length}
-                  </span>
+                {!sidebarCollapsed && (
+                  <>
+                    <div className="min-w-0 flex-1 text-left">
+                      <div className="truncate text-xs font-semibold">{item.label}</div>
+                      <div
+                        className={`truncate text-[10px] ${
+                          active ? 'text-[var(--hs-accent)]/75' : 'text-[var(--hs-text-dim)]'
+                        }`}
+                      >
+                        {item.hint}
+                      </div>
+                    </div>
+                    {item.id === 'vault' && vaultEntries.length > 0 ? (
+                      <span className="rounded-full bg-[var(--hs-surface-elevated)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--hs-cyan)]">
+                        {vaultEntries.length}
+                      </span>
+                    ) : (
+                      <span className="hs-kbd opacity-65">{item.key}</span>
+                    )}
+                  </>
                 )}
               </button>
             );
           })}
         </nav>
 
-        <div className="border-t border-[var(--hs-border)] p-4">
-          <div className="hs-panel flex flex-col gap-1.5 p-3">
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--hs-text-dim)]">
-              Built & Maintained By
+        {/* Footer */}
+        <div className="flex flex-col gap-2 border-t border-[var(--hs-border)] p-2.5">
+          <button
+            type="button"
+            onClick={() => setSidebarCollapsed((c) => !c)}
+            aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            className={`hs-btn-ghost flex items-center text-xs ${
+              sidebarCollapsed ? 'justify-center p-2' : 'justify-between px-3 py-2'
+            }`}
+          >
+            {!sidebarCollapsed && <span className="text-[11px]">Collapse rail</span>}
+            {sidebarCollapsed ? (
+              <PanelLeftOpen className="h-4 w-4" />
+            ) : (
+              <PanelLeftClose className="h-4 w-4" />
+            )}
+          </button>
+
+          {!sidebarCollapsed && (
+            <div className="hs-panel flex flex-col gap-1 p-3">
+              <div className="text-[9.5px] font-semibold uppercase tracking-wider text-[var(--hs-text-dim)]">
+                Sole Author
+              </div>
+              <div className="text-xs font-semibold text-[var(--hs-text)]">Gunjan Jain</div>
+              <a
+                href="https://github.com/Gunjannnn30/headspace"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--hs-cyan)] hover:underline"
+              >
+                <Github className="h-3.5 w-3.5" /> Gunjannnn30/headspace
+              </a>
             </div>
-            <div className="text-xs font-semibold text-[var(--hs-text)]">Gunjan Jain</div>
-            <a
-              href="https://github.com/Gunjannnn30/headspace"
-              target="_blank"
-              rel="noreferrer"
-              className="mt-0.5 inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--hs-cyan)] hover:underline"
-            >
-              <Github className="h-3.5 w-3.5" /> github.com/Gunjannnn30
-            </a>
-          </div>
+          )}
         </div>
       </aside>
 
@@ -350,24 +447,39 @@ export default function App() {
       {/* Main Column */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Top Header */}
-        <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-[var(--hs-border)] bg-[var(--hs-bg)]/80 px-4 py-3 backdrop-blur-md sm:px-6">
-          <div className="flex items-center gap-3 min-w-0">
+        <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-[var(--hs-border)] bg-[var(--hs-bg)]/80 px-4 py-2.5 backdrop-blur-md sm:px-6">
+          <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               aria-label="Open navigation menu"
               onClick={() => setMobileMenuOpen(true)}
-              className="hs-btn-ghost p-2 lg:hidden"
+              className="hs-btn-ghost p-1.5 lg:hidden"
             >
               <Menu className="h-4 w-4" />
             </button>
-            <div className="truncate text-sm font-semibold text-[var(--hs-text)]">
+            <span className="truncate text-sm font-semibold text-[var(--hs-text)]">
               {activeNavItem.label}
-            </div>
+            </span>
+            <span className="hidden md:inline-flex items-center gap-1.5 rounded-full border border-[var(--hs-border)] bg-[var(--hs-surface)] px-2.5 py-0.5 text-[10.5px] text-[var(--hs-text-muted)]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[var(--hs-accent)]" />
+              API online
+            </span>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3">
-            <div className="hidden items-center gap-1.5 rounded-full border border-[var(--hs-accent-border)] bg-[var(--hs-accent-soft)] px-3 py-1 text-[11px] font-medium text-[var(--hs-accent)] sm:inline-flex">
-              <span className="h-1.5 w-1.5 rounded-full bg-[var(--hs-accent)]" />
+          <div className="flex items-center gap-2">
+            {/* Command Palette Trigger */}
+            <button
+              type="button"
+              onClick={() => setPaletteOpen(true)}
+              className="hs-btn-ghost inline-flex items-center gap-2 px-2.5 py-1.5 text-xs"
+              aria-label="Open command palette"
+            >
+              <Search className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline text-[var(--hs-text-dim)]">Quick actions…</span>
+              <span className="hs-kbd hidden sm:inline-flex">⌘K</span>
+            </button>
+
+            <div className="hidden items-center gap-1.5 rounded-full border border-[var(--hs-accent-border)] bg-[var(--hs-accent-soft)] px-2.5 py-1 text-[11px] font-medium text-[var(--hs-accent)] xl:inline-flex">
               <span className="font-mono tabular-nums">
                 {totalSessionSaved.toLocaleString()} tok saved
               </span>
@@ -375,18 +487,14 @@ export default function App() {
 
             <button
               type="button"
-              onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+              onClick={toggleTheme}
               aria-label="Toggle light or dark theme"
               className="hs-btn-ghost inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs"
             >
               {theme === 'dark' ? (
-                <>
-                  <Sun className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Light</span>
-                </>
+                <Sun className="h-3.5 w-3.5" />
               ) : (
-                <>
-                  <Moon className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Dark</span>
-                </>
+                <Moon className="h-3.5 w-3.5" />
               )}
             </button>
 
@@ -403,7 +511,7 @@ export default function App() {
         </header>
 
         {/* Page Content */}
-        <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 sm:px-6 lg:px-8">
+        <main className="mx-auto w-full max-w-[1520px] flex-1 px-4 py-5 sm:px-6">
           {nav === 'studio' && (
             <StudioView
               input={input}
@@ -429,6 +537,7 @@ export default function App() {
               result={result}
               onSaveRun={handleSaveRun}
               onOpenVault={handleOpenVault}
+              onToast={showToast}
             />
           )}
 
@@ -437,12 +546,14 @@ export default function App() {
               entries={vaultEntries}
               selectedRefId={selectedVaultRef}
               onSelectRefId={setSelectedVaultRef}
-              onDeleteEntry={(id) =>
-                setVaultEntries((prev) => prev.filter((e) => e.refId !== id))
-              }
+              onDeleteEntry={(id) => {
+                setVaultEntries((prev) => prev.filter((e) => e.refId !== id));
+                showToast(`Removed ${id} from Vault`);
+              }}
               onClearAll={() => {
                 setVaultEntries([]);
                 setSelectedVaultRef(null);
+                showToast('Purged local Vault');
               }}
             />
           )}
@@ -458,14 +569,20 @@ export default function App() {
           {nav === 'architecture' && <ArchitectureView />}
 
           {nav === 'analytics' && (
-            <AnalyticsView history={history} onClearHistory={() => setHistory([])} />
+            <AnalyticsView
+              history={history}
+              onClearHistory={() => {
+                setHistory([]);
+                showToast('Cleared analytics ledger');
+              }}
+            />
           )}
 
           {nav === 'docs' && <DocsView />}
         </main>
 
-        <footer className="border-t border-[var(--hs-border)] px-6 py-4 text-center text-[11px] text-[var(--hs-text-dim)]">
-          Headspace v1.0 · Independently designed &amp; authored by{' '}
+        <footer className="border-t border-[var(--hs-border)] px-6 py-3.5 text-center text-[11px] text-[var(--hs-text-dim)]">
+          Headspace v1.1 · Independently designed &amp; authored by{' '}
           <a
             href="https://github.com/Gunjannnn30"
             target="_blank"
@@ -474,9 +591,21 @@ export default function App() {
           >
             Gunjan Jain
           </a>{' '}
-          · MIT License · Zero-network browser engine + live Vercel Serverless API
+          · MIT License · Press <span className="hs-kbd mx-0.5">⌘K</span> for quick actions
         </footer>
       </div>
+
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        onNavigate={setNav}
+        onSelectPreset={handleSelectPreset}
+        onModeChange={setMode}
+        onToggleTheme={toggleTheme}
+        theme={theme}
+      />
+
+      <Toast message={toastMsg} />
     </div>
   );
 }

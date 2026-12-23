@@ -101,26 +101,36 @@ Side-by-side live compression of an 82-line SRE incident log (`5,586 → 853 tok
 ![Headspace Compression Studio — Dark Mode](./docs/assets/studio-dark.png)
 
 ### 2. Compression Studio — Porcelain Daylight Theme
-Full light/dark theme toggle powered by CSS `color-scheme` and design tokens — crisp contrast for daylight coding environments.
+Full light/dark theme toggle powered by CSS `color-scheme` and design tokens — crisp contrast for daylight coding environments with glass toast confirmations.
 
 ![Headspace Compression Studio — Light Mode](./docs/assets/studio-light.png)
 
-### 3. Live Benchmarks & Cost Model
+### 3. Command Palette (`⌘K` / `Ctrl+K`)
+Accessible native `<dialog>` quick launcher for jumping between views (`1`–`7`), loading any preset scenario, switching compression modes, or toggling themes entirely from the keyboard.
+
+![Headspace Command Palette](./docs/assets/command-palette.png)
+
+### 4. Line-Numbered Semantic Diff View
+Color-coded diff inspector distinguishing folded summary templates (emerald), verbatim critical/error signals (rose), and kept context lines — paired with `Split`, `Stacked`, and `Focus Output` layout modes.
+
+![Headspace Semantic Diff View](./docs/assets/studio-diff.png)
+
+### 5. Live Benchmarks & Cost Model
 Every bar and latency figure is computed **live in your browser** by running the shipped Headspace engine across all 7 workloads — with interactive monthly request volume scaling and provider pricing tables.
 
 ![Headspace Live Benchmarks & Cost Model](./docs/assets/benchmarks.png)
 
-### 4. KV-Cache Alignment & Live-Zone Simulator
+### 6. KV-Cache Alignment & Live-Zone Simulator
 Highlights the **exact byte offset** where dynamic ISO timestamps, UUIDs, or request IDs silently bust provider KV-cache prefixes — visually separating the green cacheable prefix from the red invalidated suffix and computing wasted spend per 100K calls.
 
 ![Headspace KV-Cache Aligner](./docs/assets/cache-aligner.png)
 
-### 5. Reversible Vault (Compress · Cache · Retrieve)
+### 7. Reversible Vault (Compress · Cache · Retrieve)
 Inspect every content-addressed `hs_...` snapshot, verify deterministic dual-hash integrity, restore the unmodified original payload, or simulate an MCP `headspace_retrieve(refId)` round-trip.
 
 ![Headspace Reversible Vault (CCR)](./docs/assets/vault-ccr.png)
 
-### 6. Interactive Architecture & Live Serverless API Tester
+### 8. Interactive Architecture & Live Serverless API Tester
 Click any stage in the pipeline to inspect its source module, algorithmic complexity, and preservation invariant — and trigger a live `POST /api/compress` call directly from the browser.
 
 ![Headspace Architecture & API](./docs/assets/architecture.png)
@@ -484,8 +494,9 @@ headspace/
 │   ├── data/
 │   │   └── knowledge.ts            # Structured Glossary & FAQ datasets
 │   ├── components/
-│   │   ├── UiPrimitives.tsx        # Badge, CopyButton, StatCard primitives
-│   │   ├── StudioView.tsx          # Main interactive compression workbench
+│   │   ├── UiPrimitives.tsx        # Badge, CopyButton, StatCard, Toast primitives
+│   │   ├── CommandPalette.tsx      # Native <dialog> Cmd/Ctrl+K quick actions palette
+│   │   ├── StudioView.tsx          # Main workbench (Split/Stacked/Focus + Diff View)
 │   │   ├── VaultView.tsx           # CCR Vault browser & retrieve simulator
 │   │   ├── CacheAlignerView.tsx    # Prefix volatility byte-map simulator
 │   │   ├── BenchmarksView.tsx      # Live benchmark runner + Recharts dashboards
