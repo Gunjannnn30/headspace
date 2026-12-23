@@ -1,0 +1,29 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Build artifacts
+dist/
+build/
+.vite/
+*.tsbuildinfo
+
+# Local environment & Vercel
+.env
+.env.local
+.env.*.local
+.vercel/
+
+# Logs & OS
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# Coverage & tests
+coverage/
+tmp/
+
+.env*
+.vercel
