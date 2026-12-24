@@ -176,7 +176,7 @@ export function StudioView({
     if (isEmpty) return;
     onSaveRun();
     setSavedToast(true);
-    onToast(`Logged ${result.engine} run (−${result.compressionPct}%) locally to Analytics & Vault`);
+    onToast(`Saved ${result.engine} run (−${result.compressionPct}% est.) locally to Saved History & Vault`);
     setTimeout(() => setSavedToast(false), 1600);
   };
 
@@ -258,86 +258,133 @@ console.log('Vault Ref:', result.vaultRef?.refId);`;
 
   return (
     <div className="hs-fade-in flex flex-col gap-3 min-w-0">
-      {/* Compact Header Row */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-lg font-bold tracking-tight text-[var(--hs-text)] sm:text-xl">
-              Compression Studio
-            </h1>
-            <Badge tone="accent">
-              <Sparkles className="h-3 w-3" aria-hidden="true" /> Runs locally in browser
-            </Badge>
-            {result.cacheReport.issues.length > 0 && (
-              <button
-                type="button"
-                onClick={onOpenCacheAligner}
-                className="rounded-full transition-opacity hover:opacity-85 focus-visible:outline-2"
-                title="System prompt contains dynamic values that can bust KV-cache prefixes. Click to inspect in Cache Aligner."
-              >
-                <Badge tone="amber">
-                  {result.cacheReport.issues.length} system-prefix alert
-                  {result.cacheReport.issues.length === 1 ? '' : 's'} →
-                </Badge>
-              </button>
-            )}
+      {/* Beginner-Friendly Hero + 3-Step Guide */}
+      <div className="hs-card-flat flex flex-col gap-3 p-3.5 sm:p-4">
+        <div className="flex flex-col gap-2.5 lg:flex-row lg:items-start lg:justify-between">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-lg font-bold tracking-tight text-[var(--hs-text)] sm:text-xl">
+                Shorten text before sending it to an AI model
+              </h1>
+              <Badge tone="accent">
+                <Sparkles className="h-3 w-3" aria-hidden="true" /> Runs in your browser
+              </Badge>
+              {result.cacheReport.issues.length > 0 && (
+                <button
+                  type="button"
+                  onClick={onOpenCacheAligner}
+                  className="rounded-full transition-opacity hover:opacity-85 focus-visible:outline-2"
+                  title="The example system instructions contain changing dates/IDs that can stop AI providers from reusing cached text. Click to check in Cache Check."
+                >
+                  <Badge tone="amber">
+                    {result.cacheReport.issues.length} cache alert
+                    {result.cacheReport.issues.length === 1 ? '' : 's'} →
+                  </Badge>
+                </button>
+              )}
+            </div>
+            <p className="mt-1 max-w-3xl text-xs leading-relaxed text-[var(--hs-text-muted)]">
+              Headspace helps you shorten text sent to AI models, compare the before/after, and
+              estimate token/cost savings.{' '}
+              <strong className="text-[var(--hs-text)]">Tokens</strong> are small chunks of text AI
+              models count and bill for (roughly 3–4 letters).{' '}
+              <strong className="text-[var(--hs-text)]">Context</strong> is all the text you send in
+              one request.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div
+              className="hidden sm:inline-flex items-center rounded-lg border border-[var(--hs-border)] bg-[var(--hs-surface)] p-0.5"
+              role="group"
+              aria-label="Workbench layout"
+            >
+              {(
+                [
+                  { id: 'split', icon: Columns2, title: 'Side-by-side view' },
+                  { id: 'stacked', icon: Rows2, title: 'Top-to-bottom view' },
+                  { id: 'focus', icon: Maximize2, title: 'Full-width result view' },
+                ] as Array<{ id: LayoutMode; icon: typeof Columns2; title: string }>
+              ).map(({ id, icon: Icon, title }) => (
+                <button
+                  key={id}
+                  type="button"
+                  title={title}
+                  aria-label={title}
+                  aria-pressed={layout === id}
+                  onClick={() => setLayout(id)}
+                  className={`rounded-md p-1.5 transition-colors ${
+                    layout === id
+                      ? 'bg-[var(--hs-surface-hover)] text-[var(--hs-accent)]'
+                      : 'text-[var(--hs-text-dim)] hover:text-[var(--hs-text)]'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={isEmpty}
+              title="Saves this comparison and its original full text locally in your browser (Saved History & Vault)."
+              className="hs-btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              {savedToast ? (
+                <>
+                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> Saved locally
+                </>
+              ) : (
+                <>
+                  <BookmarkPlus className="h-3.5 w-3.5" aria-hidden="true" /> Save Run
+                </>
+              )}
+            </button>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <div
-            className="hidden sm:inline-flex items-center rounded-lg border border-[var(--hs-border)] bg-[var(--hs-surface)] p-0.5"
-            role="group"
-            aria-label="Workbench layout"
-          >
-            {(
-              [
-                { id: 'split', icon: Columns2, title: 'Split view' },
-                { id: 'stacked', icon: Rows2, title: 'Stacked view' },
-                { id: 'focus', icon: Maximize2, title: 'Focus output' },
-              ] as Array<{ id: LayoutMode; icon: typeof Columns2; title: string }>
-            ).map(({ id, icon: Icon, title }) => (
-              <button
-                key={id}
-                type="button"
-                title={title}
-                aria-label={title}
-                aria-pressed={layout === id}
-                onClick={() => setLayout(id)}
-                className={`rounded-md p-1.5 transition-colors ${
-                  layout === id
-                    ? 'bg-[var(--hs-surface-hover)] text-[var(--hs-accent)]'
-                    : 'text-[var(--hs-text-dim)] hover:text-[var(--hs-text)]'
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            ))}
-          </div>
+        {/* Simple 3-Step Guide */}
+        <ol className="grid grid-cols-1 gap-2 sm:grid-cols-3 text-[11.5px]">
+          <li className="flex items-center gap-2 rounded-lg border border-[var(--hs-border)] bg-[var(--hs-surface-elevated)] px-3 py-1.5">
+            <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--hs-accent-soft)] font-mono text-[10px] font-bold text-[var(--hs-accent)]">
+              1
+            </span>
+            <span className="text-[var(--hs-text-muted)]">
+              <strong className="text-[var(--hs-text)]">Paste or choose example</strong> — logs, JSON, code, or diffs
+            </span>
+          </li>
+          <li className="flex items-center gap-2 rounded-lg border border-[var(--hs-border)] bg-[var(--hs-surface-elevated)] px-3 py-1.5">
+            <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--hs-accent-soft)] font-mono text-[10px] font-bold text-[var(--hs-accent)]">
+              2
+            </span>
+            <span className="text-[var(--hs-text-muted)]">
+              <strong className="text-[var(--hs-text)]">Compress automatically</strong> — happens right in this browser
+            </span>
+          </li>
+          <li className="flex items-center gap-2 rounded-lg border border-[var(--hs-border)] bg-[var(--hs-surface-elevated)] px-3 py-1.5">
+            <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--hs-accent-soft)] font-mono text-[10px] font-bold text-[var(--hs-accent)]">
+              3
+            </span>
+            <span className="text-[var(--hs-text-muted)]">
+              <strong className="text-[var(--hs-text)]">Compare before &amp; after</strong> — review kept lines &amp; estimates
+            </span>
+          </li>
+        </ol>
 
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={isEmpty}
-            className="hs-btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            {savedToast ? (
-              <>
-                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> Logged locally
-              </>
-            ) : (
-              <>
-                <BookmarkPlus className="h-3.5 w-3.5" aria-hidden="true" /> Log Run
-              </>
-            )}
-          </button>
-        </div>
+        {/* Honest Plain-Language Disclosure Strip */}
+        <p className="text-[11px] leading-relaxed text-[var(--hs-text-dim)]">
+          <strong className="text-[var(--hs-text-muted)]">Good to know:</strong> Token and cost numbers are{' '}
+          <strong className="text-[var(--hs-text-muted)]">estimates</strong>. Headspace{' '}
+          <strong className="text-[var(--hs-text-muted)]">does not call an AI model</strong> (no API key needed). Rule-based compression{' '}
+          <strong className="text-[var(--hs-text-muted)]">cannot guarantee full meaning preservation</strong> — always inspect important results; originals can be kept in your local <strong className="text-[var(--hs-text-muted)]">Vault</strong>. Only the header status check and optional API Tester contact the server.
+        </p>
       </div>
 
       {/* Presets + Controls Toggle Row */}
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="mr-0.5 text-[10.5px] font-semibold uppercase tracking-wider text-[var(--hs-text-dim)]">
-          Presets
+          Examples
         </span>
         {PRESET_SCENARIOS.map((preset) => {
           const active = preset.id === activePresetId;
@@ -376,7 +423,7 @@ console.log('Vault Ref:', result.vaultRef?.refId);`;
             onClick={() => fileRef.current?.click()}
             className="hs-btn-ghost inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium"
           >
-            <FileUp className="h-3.5 w-3.5" aria-hidden="true" /> Upload
+            <FileUp className="h-3.5 w-3.5" aria-hidden="true" /> Open file
           </button>
           <button
             type="button"
@@ -388,8 +435,8 @@ console.log('Vault Ref:', result.vaultRef?.refId);`;
             }`}
           >
             <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="hidden sm:inline capitalize">{mode} · {model.label}</span>
-            <span className="sm:hidden">Tune</span>
+            <span className="hidden sm:inline capitalize">Options · {mode} · {model.label}</span>
+            <span className="sm:hidden">Options</span>
           </button>
         </div>
       </div>
@@ -805,7 +852,7 @@ console.log('Vault Ref:', result.vaultRef?.refId);`;
                 <Layers className="h-8 w-8 opacity-40" aria-hidden="true" />
                 <p className="font-medium text-[var(--hs-text)]">No payload to compress</p>
                 <p className="max-w-xs">
-                  Paste text into Raw Input, upload a file, or select a preset above to run the local engine.
+                  Paste text into Raw Input, open a file, or choose an example above to shorten it right in your browser.
                 </p>
               </div>
             ) : (
@@ -973,7 +1020,7 @@ console.log('Vault Ref:', result.vaultRef?.refId);`;
           <div className="flex flex-wrap items-center gap-2">
             <Terminal className="h-4 w-4 text-[var(--hs-accent)]" aria-hidden="true" />
             <span className="text-xs font-semibold text-[var(--hs-text)]">
-              Call via API, SDK, or MCP
+              Optional Developer Snippet (API / Code / MCP)
             </span>
             <div className="flex items-center gap-1" role="group" aria-label="Snippet language">
               {(['curl', 'ts', 'mcp'] as SnippetTab[]).map((t) => (

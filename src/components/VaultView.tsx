@@ -79,16 +79,19 @@ export function VaultView({
         <div className="min-w-0">
           <div className="mb-2 flex flex-wrap items-center gap-2">
             <Badge tone="cyan">
-              <Database className="h-3 w-3" aria-hidden="true" /> Local Browser CCR Store
+              <Database className="h-3 w-3" aria-hidden="true" /> Local Text Backups
             </Badge>
-            <Badge tone="neutral">{formatBytes(storageBytes)} in localStorage</Badge>
+            <Badge tone="neutral">{formatBytes(storageBytes)} in browser storage</Badge>
           </div>
           <h1 className="text-2xl font-bold tracking-tight text-[var(--hs-text)]">
-            Reversible Vault
+            Vault (Saved Original Texts)
           </h1>
           <p className="mt-1 max-w-2xl text-sm text-[var(--hs-text-muted)]">
-            Snapshots are stored <strong>only in this browser’s <code className="font-mono">localStorage</code></strong>{' '}
-            (max 25 entries, never uploaded; oldest entries are evicted if storage quota fills).
+            The <strong className="text-[var(--hs-text)]">Vault</strong> is a local backup shelf
+            that saves your full, unmodified text before compression—so if a shortened result drops
+            a detail you need, you can look it back up here. Stored{' '}
+            <strong>only in this browser’s <code className="font-mono">localStorage</code></strong>{' '}
+            (max 25 entries, never uploaded; oldest entries are evicted if storage fills up).
             Deleting removes entries from this device permanently.
           </p>
         </div>
@@ -137,7 +140,7 @@ export function VaultView({
           <Database className="h-10 w-10 text-[var(--hs-text-dim)] opacity-40" aria-hidden="true" />
           <h2 className="text-sm font-semibold text-[var(--hs-text)]">Your local Vault is empty</h2>
           <p className="max-w-md text-xs text-[var(--hs-text-muted)]">
-            Open Compression Studio and click <strong>Log Run</strong> or the{' '}
+            Open Compression Studio and click <strong>Save Run</strong> or the{' '}
             <code className="font-mono">Local Vault: hs_…</code> link beneath the output to save an
             unmodified original snapshot here.
           </p>
@@ -247,7 +250,7 @@ export function VaultView({
                     className="hs-btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs whitespace-nowrap"
                   >
                     <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                    {simulatedCall ? 'Show Original' : 'Simulate Retrieve Tool'}
+                    {simulatedCall ? 'Show Original' : 'Preview Lookup Response'}
                   </button>
                   <ConfirmDeleteButton
                     confirmLabel="Delete?"
@@ -274,7 +277,7 @@ export function VaultView({
                 <div className="flex flex-col gap-2">
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <span className="font-medium text-[var(--hs-text-muted)]">
-                      Restored Unmodified Original Payload
+                      Restored Full Original Text
                     </span>
                     <CopyButton value={active.original} label="Copy Original" />
                   </div>

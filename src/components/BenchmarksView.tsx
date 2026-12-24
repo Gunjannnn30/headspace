@@ -120,11 +120,12 @@ export function BenchmarksView({
             <BarChart3 className="h-3 w-3" aria-hidden="true" /> Executed Locally · Warm Median
           </Badge>
           <h1 className="text-2xl font-bold tracking-tight text-[var(--hs-text)]">
-            Live Benchmarks &amp; Cost Model
+            Benchmarks (Speed &amp; Size Tests)
           </h1>
           <p className="mt-1 max-w-2xl text-sm text-[var(--hs-text-muted)]">
-            Runs the shipped Headspace engine directly in this browser tab across all 7 presets
-            ({WARMUP_RUNS} discarded warm-ups + median of {ITERATIONS} timed passes per scenario).
+            A <strong>benchmark</strong> tests how much Headspace shortens each built-in example and
+            how fast it runs locally in your browser ({WARMUP_RUNS} warm-up passes + median of{' '}
+            {ITERATIONS} runs). All token and cost figures are estimates; no AI model is called.
           </p>
         </div>
 

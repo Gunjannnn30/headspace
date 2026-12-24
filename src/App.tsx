@@ -50,13 +50,13 @@ const NAV_ITEMS: Array<{
   hint: string;
   key: string;
 }> = [
-  { id: 'studio', label: 'Compression Studio', icon: Sparkles, hint: 'Live workbench', key: '1' },
-  { id: 'vault', label: 'Reversible Vault', icon: Database, hint: 'Local CCR store', key: '2' },
-  { id: 'cache', label: 'Cache Aligner', icon: ShieldCheck, hint: 'KV-prefix audit', key: '3' },
-  { id: 'benchmarks', label: 'Benchmarks', icon: BarChart3, hint: 'Warm median & ROI', key: '4' },
-  { id: 'architecture', label: 'Architecture & API', icon: Workflow, hint: 'Pipeline & /api', key: '5' },
-  { id: 'analytics', label: 'Savings Analytics', icon: Activity, hint: 'Local ledger', key: '6' },
-  { id: 'docs', label: 'Glossary & FAQ', icon: BookOpen, hint: 'Terms & answers', key: '7' },
+  { id: 'studio', label: 'Compression Studio', icon: Sparkles, hint: 'Shorten & compare', key: '1' },
+  { id: 'vault', label: 'Vault (Originals)', icon: Database, hint: 'Local text backups', key: '2' },
+  { id: 'cache', label: 'Cache Check', icon: ShieldCheck, hint: 'Keep prompt reuse', key: '3' },
+  { id: 'benchmarks', label: 'Benchmarks', icon: BarChart3, hint: 'Speed & size tests', key: '4' },
+  { id: 'architecture', label: 'How It Works & API', icon: Workflow, hint: 'Steps & optional API', key: '5' },
+  { id: 'analytics', label: 'Saved History', icon: Activity, hint: 'Local browser log', key: '6' },
+  { id: 'docs', label: 'Help & Glossary', icon: BookOpen, hint: 'Plain terms & FAQ', key: '7' },
 ];
 
 function loadJson<T>(key: string, fallback: T): T {
@@ -436,7 +436,7 @@ export default function App() {
           {!sidebarCollapsed && (
             <div className="hs-panel flex flex-col gap-1 p-3">
               <div className="text-[9.5px] font-semibold uppercase tracking-wider text-[var(--hs-text-dim)]">
-                Sole Author
+                Created By
               </div>
               <div className="text-xs font-semibold text-[var(--hs-text)]">Gunjan Jain</div>
               <a
@@ -519,17 +519,17 @@ export default function App() {
             {/* Clearly separated Local Engine vs Remote API Health */}
             <span
               className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-[var(--hs-accent-border)] bg-[var(--hs-accent-soft)] px-2.5 py-0.5 text-[10.5px] font-medium text-[var(--hs-accent)] whitespace-nowrap"
-              title="In-browser TypeScript compression engine is ready and works offline with zero network calls."
+              title="Runs directly in your browser. Does not send your text anywhere or call an AI model."
             >
               <span className="h-1.5 w-1.5 rounded-full bg-[var(--hs-accent)]" aria-hidden="true" />
-              Local ready
+              Browser ready
             </span>
 
             <button
               type="button"
               onClick={apiHealth.recheck}
-              title={`Remote /api/health status: ${apiHealth.status}${apiHealth.error ? ` (${apiHealth.error})` : ''}. Click to recheck.`}
-              aria-label={`Remote API status: ${apiStatusText}. Click to recheck.`}
+              title={`Optional remote API (/api/health) status: ${apiHealth.status}${apiHealth.error ? ` (${apiHealth.error})` : ''}. Used only by the status check and API Tester. Click to recheck.`}
+              aria-label={`Optional remote API status: ${apiStatusText}. Click to recheck.`}
               className={`hidden md:inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10.5px] font-medium whitespace-nowrap transition-opacity hover:opacity-85 ${apiPillClasses}`}
             >
               <span className={`h-1.5 w-1.5 rounded-full ${apiDotClass}`} aria-hidden="true" />
@@ -661,7 +661,7 @@ export default function App() {
         </main>
 
         <footer className="border-t border-[var(--hs-border)] px-4 py-3.5 text-center text-[11px] text-[var(--hs-text-dim)]">
-          Headspace {APP_VERSION} · Sole author:{' '}
+          Headspace {APP_VERSION} · Created by{' '}
           <a
             href="https://github.com/Gunjannnn30"
             target="_blank"
@@ -670,7 +670,7 @@ export default function App() {
           >
             Gunjan Jain
           </a>{' '}
-          · MIT License · Local-first browser engine · Press <span className="hs-kbd mx-0.5">⌘K</span> for quick actions
+          · MIT License · Does not call an AI model · Press <span className="hs-kbd mx-0.5">⌘K</span> for shortcuts
         </footer>
       </div>
 

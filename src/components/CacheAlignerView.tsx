@@ -81,11 +81,12 @@ export function CacheAlignerView({
             )}
           </Badge>
           <h1 className="text-2xl font-bold tracking-tight text-[var(--hs-text)]">
-            KV-Cache Alignment &amp; Live-Zone Simulator
+            Cache Check (Keep Prompt Reuse Working)
           </h1>
           <p className="mt-1 max-w-2xl text-sm text-[var(--hs-text-muted)]">
-            Checks your system prefix locally for volatile timestamps or IDs that invalidate
-            provider KV-cache hits. Read-only audit — never rewrites your prompt.
+            A <strong>cache</strong> lets AI providers reuse the unchanged start of your prompt at a
+            discount. Putting a changing timestamp or random ID near the top breaks reuse. Paste your
+            instructions here to check locally — nothing is rewritten or sent to an AI model.
           </p>
         </div>
 
@@ -110,14 +111,14 @@ export function CacheAlignerView({
             onClick={injectTimestamp}
             className="hs-btn-ghost inline-flex items-center gap-1.5 px-3 py-2 text-xs whitespace-nowrap"
           >
-            <Flame className="h-3.5 w-3.5 text-[var(--hs-rose)]" aria-hidden="true" /> Inject ID
+            <Flame className="h-3.5 w-3.5 text-[var(--hs-rose)]" aria-hidden="true" /> Add Changing ID
           </button>
           <button
             type="button"
             onClick={() => setSystemPrompt(CLEAN_PROMPT)}
             className="hs-btn-primary inline-flex items-center gap-1.5 px-3 py-2 text-xs whitespace-nowrap"
           >
-            <Wand2 className="h-3.5 w-3.5" aria-hidden="true" /> Clean Prefix
+            <Wand2 className="h-3.5 w-3.5" aria-hidden="true" /> Load Clean Example
           </button>
         </div>
       </div>

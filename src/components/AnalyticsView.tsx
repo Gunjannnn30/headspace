@@ -81,11 +81,12 @@ export function AnalyticsView({
             <Activity className="h-3 w-3" aria-hidden="true" /> Local-Only Telemetry
           </Badge>
           <h1 className="text-2xl font-bold tracking-tight text-[var(--hs-text)]">
-            Savings Analytics Ledger
+            Saved History (Local Browser Log)
           </h1>
           <p className="mt-1 max-w-2xl text-sm text-[var(--hs-text-muted)]">
-            Stored strictly in this browser’s <code className="font-mono">localStorage</code> (max 100
-            logged runs). Export downloads a local JSON file — nothing is transmitted to any server.
+            Tracks runs you save with <strong>Save Run</strong> in Compression Studio. Stored only in
+            this browser’s <code className="font-mono">localStorage</code> (up to 100 items, never
+            uploaded). Token and dollar figures are estimates.
           </p>
         </div>
 
@@ -119,7 +120,7 @@ export function AnalyticsView({
       )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard label="Logged Runs" value={String(stats.runs)} sub="Saved locally in browser" />
+        <StatCard label="Saved Runs" value={String(stats.runs)} sub="Stored locally in browser" />
         <StatCard
           label="Cumulative Saved (est.)"
           value={`${stats.totalSaved.toLocaleString()} tok`}
@@ -171,8 +172,8 @@ export function AnalyticsView({
         </div>
         {history.length === 0 ? (
           <div className="p-10 text-center text-xs text-[var(--hs-text-muted)]">
-            No runs logged yet. Click <strong>Log Run</strong> in Compression Studio to record
-            snapshots in this browser.
+            No runs saved yet. Click <strong>Save Run</strong> in Compression Studio to record
+            comparisons in this browser.
           </div>
         ) : (
           <div className="hs-scroller overflow-x-auto">

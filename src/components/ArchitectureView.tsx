@@ -52,7 +52,7 @@ const PIPELINE_STAGES = [
     complexity: 'O(n log n) worst-case',
     summary:
       'Applies structural/statistical compression tailored to the detected content type. Mixed turns are segmented and routed independently.',
-    invariant: 'FATAL/ERROR/stack traces, HTTP 5xx, z-score/IQR outliers, signatures, and +/- diff edits survive verbatim.',
+    invariant: 'Designed to keep FATAL/ERROR/stack traces, HTTP 5xx, outliers, signatures, and +/- diff edits verbatim; cannot guarantee full meaning preservation for every input.',
   },
   {
     id: 'vault',
@@ -61,7 +61,7 @@ const PIPELINE_STAGES = [
     complexity: 'O(n)',
     summary:
       'Indexes the unmodified raw payload under a content-addressed hs_... reference ID with dual 32-bit FNV-1a/avalanche checksum verification.',
-    invariant: 'Zero permanent loss: models invoke headspace_retrieve(refId) whenever full raw context is needed.',
+    invariant: 'Originals can be kept in your local Vault (max 25 entries in browser storage; oldest evicted if full) so you can inspect or restore full text.',
   },
   {
     id: 'shaper',
@@ -151,11 +151,13 @@ export function ArchitectureView({ apiHealth }: { apiHealth: ApiHealthState }) {
           <Workflow className="h-3 w-3" aria-hidden="true" /> System Design &amp; Remote API
         </Badge>
         <h1 className="text-2xl font-bold tracking-tight text-[var(--hs-text)]">
-          Architecture &amp; Compression Pipeline
+          How It Works &amp; Optional Web API
         </h1>
         <p className="mt-1 max-w-2xl text-sm text-[var(--hs-text-muted)]">
-          One shared zero-dependency TypeScript core powers the local browser studio, unit tests,
-          and optional Vercel Serverless API endpoint.
+          Headspace runs the same rule-based text-shortening code inside this browser and on an
+          optional <strong>API</strong> (a web address other apps can send text to automatically).
+          It never calls an AI model, and compression cannot guarantee every nuance survives —
+          always review important outputs.
         </p>
       </div>
 

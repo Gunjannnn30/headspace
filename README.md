@@ -15,10 +15,11 @@
 
 <p>
   <b><a href="https://headspace-ai.vercel.app">Try Live Studio →</a></b> ·
-  <a href="#live-screenshot-demo">Screenshots</a> ·
-  <a href="#architecture--pipeline">Architecture</a> ·
-  <a href="#compression-engines-deep-dive">Engines</a> ·
-  <a href="#live-serverless-api-reference">API Reference</a> ·
+  <a href="#30-second-try-it">30-Second Try-It</a> ·
+  <a href="#real-before--after-example">Before/After Example</a> ·
+  <a href="#privacy--honest-limitations">Privacy &amp; Limits</a> ·
+  <a href="#api-quick-start">API Quick Start</a> ·
+  <a href="#local-development-testing--deployment">Developer Setup</a> ·
   <a href="#terms--definitions-glossary">Glossary</a> ·
   <a href="#frequently-asked-questions-faq">FAQ</a>
 </p>
@@ -29,64 +30,148 @@
 
 ## Table of Contents
 
-1. [What Is Headspace?](#what-is-headspace)
-2. [Why I Built This (Originality & Design Goals)](#why-i-built-this-originality--design-goals)
-3. [Live Screenshot Demo](#live-screenshot-demo)
-4. [Measured Performance & Live Benchmarks](#measured-performance--live-benchmarks)
-5. [Architecture & Pipeline](#architecture--pipeline)
-   - [System Architecture Diagram](#system-architecture-diagram)
-   - [Request Lifecycle Sequence Diagram](#request-lifecycle-sequence-diagram)
-   - [KV-Cache Prefix vs. Live-Zone Diagram](#kv-cache-prefix-vs-live-zone-diagram)
-   - [Reversible Vault (CCR) State Diagram](#reversible-vault-ccr-state-diagram)
-6. [Compression Engines Deep Dive](#compression-engines-deep-dive)
-7. [Compression Modes & Safety Invariants](#compression-modes--safety-invariants)
-8. [Features & Studio Modules](#features--studio-modules)
-9. [Live Serverless API Reference](#live-serverless-api-reference)
-10. [Using the TypeScript Engine Directly](#using-the-typescript-engine-directly)
+1. [What Is Headspace? (Plain English)](#what-is-headspace-plain-english)
+2. [30-Second Try-It](#30-second-try-it)
+3. [Real Before & After Example](#real-before--after-example)
+4. [Features in Everyday Language](#features-in-everyday-language)
+5. [Privacy & Honest Limitations](#privacy--honest-limitations)
+6. [API Quick Start](#api-quick-start)
+7. [Live Screenshot Demo](#live-screenshot-demo)
+8. [Measured Performance & Live Benchmarks](#measured-performance--live-benchmarks)
+9. [Architecture & Pipeline](#architecture--pipeline)
+10. [Compression Engines Deep Dive](#compression-engines-deep-dive)
 11. [Model Pricing Reference](#model-pricing-reference)
-12. [Project Structure (Every File Explained)](#project-structure-every-file-explained)
+12. [Project Structure](#project-structure)
 13. [Local Development, Testing & Deployment](#local-development-testing--deployment)
-14. [Privacy, Security & Honest Limitations](#privacy-security--honest-limitations)
-15. [Terms & Definitions (Glossary)](#terms--definitions-glossary)
-16. [Frequently Asked Questions (FAQ)](#frequently-asked-questions-faq)
-17. [Author & License](#author--license)
+14. [Terms & Definitions (Glossary)](#terms--definitions-glossary)
+15. [Frequently Asked Questions (FAQ)](#frequently-asked-questions-faq)
+16. [Author & License](#author--license)
 
 ---
 
-## What Is Headspace?
+## What Is Headspace? (Plain English)
 
-**Headspace** is a zero-dependency, isomorphic TypeScript **context compression engine**, **interactive browser studio**, **reversible CCR vault**, **KV-cache volatility auditor**, and **live Vercel Serverless API** built for AI engineers and LLM agent workflows.
+**Headspace helps you shorten text sent to AI models, compare the before/after, and estimate token/cost savings.**
 
-Modern coding and SRE agents waste **50%–90%** of their input token budget reading repetitive garbage: identical `INFO`/`DEBUG` server logs, massive paginated JSON arrays, unchanged Git diff context lines, verbose source code bodies, and overlapping RAG chunks. That bloat causes three expensive problems:
+When you paste big server logs, JSON data, code files, or Git diffs into an AI tool (like ChatGPT, Claude, or Gemini), most of that text is repetitive clutter. AI providers charge by **tokens** (small chunks of text, roughly 3–4 letters each), and too much clutter wastes money, slows down replies, and makes it harder for the AI to spot the real problem.
 
-1. **Inflated LLM API bills** — you pay per million input tokens, and output tokens cost 3×–5× more.
-2. **Higher latency (TTFT)** — more input tokens mean longer prefill computation before the first token streams back.
-3. **"Lost in the middle" failures** — burying a single `FATAL` panic inside 10,000 tokens of routine heartbeats causes models to miss critical root causes.
+**Who it helps:**
+- **Developers & SREs** pasting noisy logs, API responses, or code diffs into AI coding tools.
+- **Beginners learning about AI costs** who want to see what tokens, context, and prompt caching actually mean without signing up or paying for an API key.
+- **AI app builders** who want a small, zero-dependency TypeScript library or optional web API to trim repetitive text before sending it to an LLM.
 
-**Headspace fixes this before the prompt ever leaves your application** — compressing repetitive structure while guaranteeing that critical signals (`FATAL`, `ERROR`, stack traces, HTTP 4xx/5xx records, statistical numeric outliers, first/last boundaries, public code signatures, and `+`/`-` diff edits) survive verbatim.
+**Three things to know right away:**
+- **Does not call an AI model (LLM).** Headspace uses fast, deterministic, rule-based TypeScript code — no API key needed.
+- **Token and dollar numbers are estimates.** Exact billing comes from your AI provider's response usage fields.
+- **Cannot guarantee full meaning preservation.** Rule-based shortening aims to keep errors, outliers, signatures, and edits verbatim, but you should always inspect important results (and keep originals in the local **Vault**).
 
-- **Live Web Studio:** [`https://headspace-ai.vercel.app`](https://headspace-ai.vercel.app)
-- **Live Health Endpoint:** [`https://headspace-ai.vercel.app/api/health`](https://headspace-ai.vercel.app/api/health)
-- **Live Compression Endpoint:** `POST https://headspace-ai.vercel.app/api/compress`
-- **Source Repository:** [`https://github.com/Gunjannnn30/headspace`](https://github.com/Gunjannnn30/headspace)
+- **Live Web App:** [`https://headspace-ai.vercel.app`](https://headspace-ai.vercel.app)
+- **Live Health Check:** [`https://headspace-ai.vercel.app/api/health`](https://headspace-ai.vercel.app/api/health)
+- **Optional Compression API:** `POST https://headspace-ai.vercel.app/api/compress`
+- **Source Code:** [`https://github.com/Gunjannnn30/headspace`](https://github.com/Gunjannnn30/headspace)
+
+---
+
+## 30-Second Try-It
+
+1. Open **[https://headspace-ai.vercel.app](https://headspace-ai.vercel.app)** — nothing to install, no account, no API key.
+2. **Paste text or choose an example** (the default example is a realistic server incident log).
+3. Headspace **compresses it automatically right in your browser**.
+4. **Compare before & after** using the **Compressed**, **Diff View**, **Signals**, and **Trace** tabs. Click **Save Run** to keep a local backup of the original text in your **Vault**.
+
+---
+
+## Real Before & After Example
+
+Here is a tiny slice of what the `LogSift` rule engine does to repeating server log lines while leaving an error line untouched:
+
+**Before (raw log excerpt — 5 routine lines + 1 fatal error):**
+```text
+2026-12-24T02:00:00.114Z INFO  [api-gateway] GET /v2/health 200 12ms req=11a01
+2026-12-24T02:00:05.203Z INFO  [api-gateway] GET /v2/health 200 14ms req=11a02
+2026-12-24T02:00:10.311Z INFO  [api-gateway] GET /v2/health 200 11ms req=11a03
+2026-12-24T02:00:15.409Z INFO  [api-gateway] GET /v2/health 200 13ms req=11a04
+2026-12-24T02:00:20.512Z INFO  [api-gateway] GET /v2/health 200 12ms req=11a05
+2026-12-24T02:04:12.008Z FATAL [db-pool] Connection pool exhausted (active=50, waiting=142)
+```
+
+**After (shortened output — plain-language summary + intact error):**
+```text
+[×5 | 02:00:00 → 02:00:20] INFO  [api-gateway] GET /v2/health 200 <N>ms req=<ID>
+2026-12-24T02:04:12.008Z FATAL [db-pool] Connection pool exhausted (active=50, waiting=142)
+```
+
+**Why this helps:** Five nearly identical health-check lines collapse into one readable summary showing how many times it happened (`×5`) and when (`02:00:00 → 02:00:20`), while the `FATAL` database error stays word-for-word. On the full 110-line incident example in the app, this cuts estimated tokens from **`5,586 → 855` (−84.7%)**.
+
+---
+
+## Features in Everyday Language
+
+1. **Compression Studio** — Paste text, open a local file, or pick from 7 built-in examples (server logs, JSON, code, Git diffs, RAG documents, mixed output, and short text). Compare before/after side by side, check the color-coded **Diff View**, inspect kept **Signals**, and click **Save Run** to record locally.
+2. **Vault (Saved Original Texts)** — A local backup shelf in your browser that stores the full unmodified text for runs you save (up to 25 entries in `localStorage`). Handy if a shortened result drops a detail you want to check later.
+3. **Cache Check (Keep Prompt Reuse Working)** — Paste your AI instructions to see if a changing date, timestamp, or random ID near the top would break prompt caching (which lets providers reuse repeated prompt prefixes at a discount).
+4. **Benchmarks (Speed & Size Tests)** — Re-run all 7 sample texts live in your browser to compare Safe, Balanced, and Aggressive modes, estimated tokens saved, and median run time.
+5. **How It Works & Optional Web API** — Click through the 6 processing steps and optionally test the live serverless endpoint (`/api/compress`) with sample requests (`200`, `400`, `413`).
+6. **Saved History (Local Browser Log)** — A private log inside your browser showing runs you saved, total estimated tokens saved, and a one-click JSON export.
+7. **Help & Glossary (Plain Terms & FAQ)** — Searchable everyday definitions for *token*, *context*, *cache*, *Vault*, *benchmark*, *API*, and more, plus honest FAQs.
+
+---
+
+## Privacy & Honest Limitations
+
+### What stays in your browser vs. what uses the optional API
+- **Stays in your browser:** Editing text, compressing, token/cost estimates, **Vault** backups (`localStorage`), **Saved History** (`localStorage`), **Cache Check**, and **Benchmarks** all run inside your browser tab. No text is uploaded and no API key is needed.
+- **Touches the optional server:** Only two actions make network requests:
+  1. The header API status badge checks `GET /api/health` (sends no text).
+  2. Clicking **Send Request** inside **How It Works & Optional Web API** (or calling `POST /api/compress` from your own code) sends that request payload to the stateless Vercel serverless function.
+- **Zero tracking scripts:** No analytics beacons or ad trackers. (Google Fonts loads `Inter` and `JetBrains Mono`.)
+
+### Honest limitations
+- **Does not call an LLM.** Compression is deterministic and rule-based, so it cannot summarize nuance or rewrite prose like a human or AI model.
+- **Cannot guarantee full meaning preservation.** Rules are designed to keep errors, outliers, code signatures, and `+`/`-` diff edits intact, but edge cases exist — always review critical outputs and keep originals in the Vault.
+- **Token & cost numbers are estimates.** The built-in tokenizer is a fast BPE-calibrated heuristic (typically within ~3%–8% of `tiktoken`). Prices in `src/engine/pricing.ts` are manually dated illustrative snapshots (`2026-12`), not live vendor quotes.
+- **Browser storage limit:** Vault (max 25 entries) and Saved History (max 100 entries) use `localStorage`. Very large payloads trigger oldest-first eviction with a visible warning banner.
+- **Short prose is intentionally skipped:** Compressing a short 25-word question saves almost nothing and risks changing intent, so Headspace leaves it untouched.
+- **Text only:** Images, PDFs, and audio are not supported.
+- **Remote API cap:** `POST /api/compress` enforces a 500,000 UTF-8 byte limit (returns HTTP `413` above that).
+
+---
+
+## API Quick Start
+
+You can use the web app without the API, or send text programmatically to the optional stateless endpoint:
+
+```bash
+# 1. Check API status
+curl https://headspace-ai.vercel.app/api/health
+
+# 2. Compress a sample log payload
+curl -X POST https://headspace-ai.vercel.app/api/compress \
+  -H "Content-Type: application/json" \
+  -d '{
+    "input": "2026-12-24T02:00:01Z INFO [api] GET /health 200\n2026-12-24T02:00:02Z INFO [api] GET /health 200\n2026-12-24T02:00:03Z INFO [api] GET /health 200\n2026-12-24T02:00:04Z INFO [api] GET /health 200\n2026-12-24T02:00:05Z FATAL [db] pool exhausted",
+    "mode": "balanced",
+    "modelId": "claude-sonnet-4"
+  }'
+```
+
+Full parameter list, Python/TypeScript examples, and MCP schema are in [Live Serverless API Reference](#live-serverless-api-reference) below.
 
 ---
 
 ## Why I Built This (Originality & Design Goals)
 
-Headspace was independently analyzed, architected, and written **100% from scratch** by **Gunjan Jain** as a clean-room project inspired by the broader problem space of local context compression (such as `headroomlabs-ai/headroom`). **No code was forked, copied, or vendored.**
-
-Key ways Headspace pushes the experience further:
+Headspace was independently analyzed, architected, and written **from scratch** by **Gunjan Jain** as a clean-room project inspired by the broader problem space of local context compression (such as `headroomlabs-ai/headroom`). **No code was forked, copied, or vendored.**
 
 | Aspect | Traditional Proxy-Only Tools | **Headspace** |
 |---|---|---|
-| **Interactive UI** | Basic local static/Jinja dashboard behind a running daemon | Full **Obsidian Dark / Porcelain Light** React Studio runnable instantly in any browser |
+| **Interactive UI** | Basic local dashboard behind a running daemon | Full **Obsidian Dark / Porcelain Light** React Studio runnable instantly in any browser |
 | **Setup Friction** | Requires Python/uv/Rust toolchain & local proxy setup | **Zero install** — open the live URL or call `POST /api/compress` immediately |
 | **Zero-Network Core** | Split Python + Rust + optional PyTorch/ONNX stack | Single **zero-dependency TypeScript engine** running in Browser, Node, Edge, & Serverless |
-| **KV-Cache Auditing** | Logs cache bust warnings in terminal output | Visual **byte-offset prefix highlighter** with live cost-waste simulation |
-| **Reversible Vault (CCR)** | Disk-backed proxy cache | Interactive **browser Vault** with checksum verification & MCP retrieve-tool simulator |
+| **Cache Checking** | Logs cache bust warnings in terminal output | Visual **byte-offset prefix highlighter** with live estimated waste simulation |
+| **Local Vault** | Disk-backed proxy cache | Interactive **browser Vault** with checksum verification & lookup-response preview |
 | **Live Benchmarks** | Offline CLI scripts | **Executed live in-browser** with interactive Recharts ROI & volume sliders |
-| **Built-in Education** | External docs site required | Searchable **Glossary + FAQ** built right into the app and mirrored here |
+| **Built-in Help** | External docs site required | Searchable **Glossary + FAQ** built right into the app and mirrored here |
 | **Authorship** | Multi-maintainer org | **Sole contributor:** Gunjan Jain (`Gunjannnn30`), MIT License |
 
 ---
@@ -96,7 +181,7 @@ Key ways Headspace pushes the experience further:
 All screenshots below are real **2× Retina captures** taken directly from the live production deployment at [`https://headspace-ai.vercel.app`](https://headspace-ai.vercel.app).
 
 ### 1. Compression Studio — Obsidian Dark Theme (Default)
-Side-by-side live compression of a 110-line monotonic SRE incident log (`5,586 → 855 tokens`, **−84.7%** est.), clearly separating **`Local ready`** (in-browser engine) from live remote **`API online · 458ms`**, preserving the `FATAL` PostgreSQL panic & stack trace verbatim, with a collapsed-by-default tuning bar, `1-Run Time` + **Measure warm median** toggle, and Diff/Signals/Trace views.
+Beginner-friendly first screen with a plain-English intro, 3-step guide, honest disclosures, and live side-by-side compression of a 110-line monotonic SRE incident log (`5,586 → 855 tokens`, **−84.7%** est.), clearly separating **`Browser ready`** (in-browser engine) from live remote **`API online`**, keeping the `FATAL` PostgreSQL panic & stack trace verbatim.
 
 ![Headspace Compression Studio — Dark Mode](./docs/assets/studio-dark.png)
 
@@ -264,7 +349,7 @@ stateDiagram-v2
 
 ## Compression Engines Deep Dive
 
-| Engine | Module | Target Input | Core Algorithm | Always Preserved Verbatim | Time Complexity |
+| Engine | Module | Target Input | Core Algorithm | Designed to Preserve Verbatim | Time Complexity |
 |---|---|---|---|---|---|
 | **`ArrayForge`** | [`src/engine/arrayForge.ts`](./src/engine/arrayForge.ts) | JSON arrays & nested objects | Extracts shared constant fields, computes **mean, std dev (z-score)** & **IQR fences** across numeric columns, summarizes ranges (`min/avg/max`) | First/last boundary items, `error` fields, HTTP 4xx/5xx status objects, statistical numeric outliers | $O(n \log n)$ |
 | **`LogSift`** | [`src/engine/logSift.ts`](./src/engine/logSift.ts) | Server logs & JSONL streams | Strips timestamps, UUIDs, IPs, IDs & numeric metrics to normalize repeating `INFO`/`DEBUG`/`TRACE` templates with `[×count \| first → last]` | `FATAL`, `PANIC`, `CRITICAL`, `ERROR`, `EXCEPTION`, `TIMEOUT` lines, indented stack traces, & `WARN` (in safe/balanced) | $O(n)$ |
@@ -295,7 +380,7 @@ stateDiagram-v2
 | **PatchTrim unchanged context radius** | 2 lines | 1 line | 0 lines |
 | **ChunkDedup Jaccard threshold** | `0.62` | `0.42` | `0.28` |
 | **ProseDistill word safety floor** | 120 words | 75 words | 40 words |
-| **`FATAL` / `ERROR` / stack traces** | **Always verbatim** | **Always verbatim** | **Always verbatim** |
+| **`FATAL` / `ERROR` / stack traces** | **Targeted verbatim** | **Targeted verbatim** | **Targeted verbatim** |
 | **No-bloat guard** | Skips if `< 4%` savings | Skips if `< 4%` savings | Skips if `< 4%` savings |
 
 ---
@@ -510,7 +595,7 @@ headspace/
 │   │   ├── presets.ts              # 7 realistic sample payloads & scenarios
 │   │   ├── index.ts                # Public barrel export
 │   │   └── __tests__/
-│   │       └── engine.test.ts      # Vitest unit tests (9/9 passing)
+│   │       └── engine.test.ts      # Vitest unit tests (23/23 passing)
 │   ├── data/
 │   │   └── knowledge.ts            # Structured Glossary & FAQ datasets
 │   ├── components/
@@ -522,7 +607,7 @@ headspace/
 │   │   ├── BenchmarksView.tsx      # Live benchmark runner + Recharts dashboards
 │   │   ├── ArchitectureView.tsx    # Pipeline explorer + live /api/compress tester
 │   │   ├── AnalyticsView.tsx       # Persistent localStorage telemetry ledger
-│   │   └── DocsView.tsx            # Searchable Glossary & FAQ accordion
+│   │   └── DocsView.tsx            # Help & Glossary (plain terms & FAQ)
 │   ├── App.tsx                     # App shell, sidebar, drawer, theme & state
 │   ├── index.css                   # Obsidian & Porcelain design tokens (Tailwind v4)
 │   └── main.tsx                    # React 19 entrypoint
@@ -577,14 +662,17 @@ vercel deploy --prod
 
 ---
 
-## Privacy, Security & Honest Limitations
+## Privacy, Security & Honest Limitations (Detailed)
 
 ### Privacy & Security
-- **100% Local in Studio Mode:** Every compression run, token count, Vault snapshot (`localStorage`), cache audit, and benchmark executes inside your browser tab. No prompts, logs, or API keys leave your device.
-- **Zero External Telemetry Beacons:** Unlike tools that phone home by default, Headspace ships **zero** analytics trackers, beacons, or third-party scripts (aside from Google Fonts for `Inter` and `JetBrains Mono`).
-- **Stateless Serverless API:** `POST /api/compress` holds zero database state, logs no user payload bodies, and enforces a 500 KB payload cap to prevent resource exhaustion.
+- **Local in Browser Studio:** Compression runs, token estimates, Vault backups (`localStorage`), Saved History (`localStorage`), Cache Check, and Benchmarks all run inside your browser tab. No prompts, logs, or API keys are uploaded when editing or compressing.
+- **Optional Server Interactions:** Only the header health pill (`GET /api/health`, sends no text) and clicking **Send Request** in the optional API Tester (`POST /api/compress`) contact the server.
+- **No Tracking Scripts:** Headspace ships zero analytics trackers or ad beacons (Google Fonts loads `Inter` and `JetBrains Mono`).
+- **Stateless Serverless API:** `POST /api/compress` holds no database state, does not log payload bodies, and enforces a 500,000 UTF-8 byte cap.
 
 ### Honest Limitations (When to Skip)
+- **Does Not Call an LLM:** All shortening is deterministic and rule-based — no semantic summarization.
+- **Cannot Guarantee Meaning Preservation:** Heuristics aim to retain critical signals, but always inspect important outputs and keep originals in the Vault.
 - **Short Conversational Prompts & Dense Prose:** Compressing a 20-word question saves 0% tokens and risks distorting nuance. Headspace intentionally leaves short prose byte-identical via its safety word floor.
 - **Approximate Tokenizer:** The built-in lexer is BPE-calibrated (typically within ~3%–8% of `tiktoken`) to remain zero-dependency and execute in milliseconds. Use your provider's `usage` field for exact invoice reconciliation.
 - **Non-Text / Binary Media:** Image and audio compression are outside the scope of this text/structured-payload engine.
@@ -608,7 +696,7 @@ vercel deploy --prod
 | **KV-Cache Prefix** | `KV` | Caching | Key-Value attention tensors cached server-side by LLM providers when leading prompt tokens match byte-for-byte — typically 50%–90% cheaper. | Claude Sonnet 4: `$3.00/M` uncached vs `$0.30/M` cached input. |
 | **Cache Busting** | — | Caching | An accidental byte change near the start of a prompt (e.g., timestamp or UUID inside the system prompt) that discards the cached prefix and forces full recomputation. | Moving `req_id=...` out of the system prompt restores up to 90% discount. |
 | **Live-Zone Compression** | — | Caching | Keeping earlier turns ("frozen prefix") byte-identical for cache hits while compressing only newly appended tool outputs ("live zone"). | Turns 1–3 remain frozen; Turn 4 tool dump is compressed by `LogSift`. |
-| **Output Shaping** | — | Cost & Latency | Appending a concise verbosity directive strictly at the **tail** of the system prompt to trim expensive output tokens without busting the KV prefix cache. | On Claude Opus 4 (`$75/M` output vs `$15/M` input), trimming 30% output saves 5× more per token. |
+| **Output Shaping** | — | Cost & Latency | Appending a concise verbosity directive strictly at the **tail** of the system prompt to trim expensive output tokens without busting the KV prefix cache. | On Claude Opus 4.0 (`$75/M` output vs `$15/M` input), trimming 30% output saves 5× more per token. |
 | **Time to First Token** | `TTFT` | Cost & Latency | Latency between submitting a request and receiving the first streamed response token. Lower input tokens reduce prefill compute and speed up TTFT. | Cutting 40K tokens to 12K significantly lowers prefill wait time. |
 | **Model Context Protocol** | `MCP` | Protocols | Open standard letting AI coding agents invoke external tools (`headspace_compress`, `headspace_retrieve`) over a unified JSON-RPC schema. | Agent calls `headspace_retrieve` with `refId` when raw context is needed. |
 | **Idempotency & Checksum** | — | Protocols | Deterministic dual-hash fingerprinting guarantees identical inputs produce identical `hs_...` keys and enables byte-for-byte integrity verification. | Vault verifies computed fingerprint equals stored checksum on retrieval. |
@@ -618,21 +706,27 @@ vercel deploy --prod
 ## Frequently Asked Questions (FAQ)
 
 <details open>
+<summary><b>0. Does Headspace call an AI model (LLM) to summarize my text?</b></summary>
+
+No. Headspace uses deterministic, rule-based TypeScript code — not an AI model. It never sends your text to OpenAI, Anthropic, Google, or any LLM, and you do not need an API key.
+</details>
+
+<details>
 <summary><b>1. What is Headspace and how is it different from Headroom?</b></summary>
 
-Headspace is a clean-room, independently designed and authored TypeScript context compression engine, interactive browser studio, and live serverless API inspired by the problem space of local LLM context compression. Unlike proxy-only Python setups with basic local dashboards, Headspace runs zero-dependency directly in your browser and on Vercel Serverless Functions with real-time diffing, an interactive Reversible Vault (CCR), a live KV-cache volatility simulator, live in-browser benchmarking, and 100% original modules (`ArrayForge`, `LogSift`, `SyntaxFold`, `PatchTrim`, `ChunkDedup`, `ProseDistill`).
+Headspace is a clean-room, independently designed and authored TypeScript context compression engine, interactive browser studio, and live serverless API inspired by the problem space of local LLM context compression. Unlike proxy-only Python setups with basic local dashboards, Headspace runs zero-dependency directly in your browser and on Vercel Serverless Functions with real-time diffing, an interactive Vault (saved original texts), a live cache-reuse checker, live in-browser benchmarking, and original rule-based modules (`ArrayForge`, `LogSift`, `SyntaxFold`, `PatchTrim`, `ChunkDedup`, `ProseDistill`).
 </details>
 
 <details>
 <summary><b>2. Does Headspace send my logs, code, or API keys to any external server?</b></summary>
 
-No. In the web studio, 100% of compression, tokenization, Vault storage (`localStorage`), cache auditing, and benchmarking execute locally inside your browser tab with zero network calls and no API key required. The optional `POST /api/compress` endpoint is stateless and only processes payloads you explicitly POST to it.
+Compression, token estimates, Vault backups (`localStorage`), cache checks, and benchmarks all run locally inside your browser tab — no API key is required and nothing is uploaded while editing or compressing. Only two optional actions touch the network: the header API status badge pings `GET /api/health` (sending no text), and the optional API Tester in **How It Works & Optional Web API** sends whatever text you click to send to the stateless `POST /api/compress` endpoint.
 </details>
 
 <details>
 <summary><b>3. Will compressing logs or JSON hide the bug or FATAL error I am debugging?</b></summary>
 
-That is the #1 invariant Headspace enforces. `LogSift` never collapses `WARN` (in safe/balanced), `ERROR`, `FATAL`, `PANIC`, `EXCEPTION`, or indented stack trace lines — they are emitted verbatim with original line numbers. `ArrayForge` uses statistical `z-score`/`IQR` fences and error/status field detection so failing HTTP 4xx/5xx records, populated error fields, first/last boundaries, and numeric latency outliers are always preserved.
+Headspace uses rule-based heuristics designed to keep important clues: `LogSift` targets `WARN` (in safe/balanced), `ERROR`, `FATAL`, `PANIC`, `EXCEPTION`, and indented stack trace lines verbatim, and `ArrayForge` targets HTTP 4xx/5xx records, populated error fields, first/last boundaries, and numeric latency outliers. However, rule-based compression **cannot guarantee full meaning preservation** for every input — always inspect important outputs and keep originals in the Vault.
 </details>
 
 <details>
@@ -662,7 +756,7 @@ To stay zero-dependency and execute in milliseconds inside browsers and serverle
 <details>
 <summary><b>8. What is Output Shaping and why does it save so much money?</b></summary>
 
-Output tokens typically cost **3× to 5× more** than input tokens (e.g., `$75/M` output vs `$15/M` input on Claude Opus 4). `OutputShaper` appends a concise verbosity directive strictly to the **tail** of your system prompt — keeping your earlier prefix cache warm while reducing ceremonial preambles and filler restatements.
+Output tokens typically cost **3× to 5× more** than input tokens (e.g., `$75/M` output vs `$15/M` input on Claude Opus 4.0). `OutputShaper` appends a concise verbosity directive strictly to the **tail** of your system prompt — keeping your earlier prefix cache warm while reducing ceremonial preambles and filler restatements.
 </details>
 
 <details>

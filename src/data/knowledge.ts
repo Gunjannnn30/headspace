@@ -29,11 +29,39 @@ export const GLOSSARY_ENTRIES: GlossaryEntry[] = [
     example: 'Identifiers, punctuation runs, and numbers are tokenized separately.',
   },
   {
-    term: 'Context Window',
+    term: 'Context (Context Window)',
     category: 'Core',
     definition:
-      'The maximum number of input + output tokens an LLM can attend to in a single request (e.g., 128K for GPT-4o, 200K for Claude Sonnet 4, 1M for Gemini 2.5 Pro). Filling it with noisy tool dumps increases cost, latency, and "lost in the middle" failures.',
-    example: 'Compressing a 55K-token SRE tool dump to 14K tokens keeps 75% headroom free.',
+      'All the text sent to an AI model in one request—your instructions, chat history, pasted logs, code, and files—plus the space left for the model’s reply. Models have a maximum size limit (e.g., 128K tokens for GPT-4o, 200K for Claude Sonnet 4).',
+    example: 'Shortening a large log dump leaves more room for the model to read your actual question.',
+  },
+  {
+    term: 'Vault',
+    category: 'Core',
+    definition:
+      'Headspace’s local backup shelf in your browser’s localStorage. When you save a run, the full unmodified original text is kept here under a short ID (like hs_a94c2e110b) so you can inspect or restore it if a shortened summary drops something important.',
+    example: 'Click a Local Vault link in Studio or open Vault (Originals) to view the full original.',
+  },
+  {
+    term: 'Cache (Prompt / KV-Cache)',
+    category: 'Caching',
+    definition:
+      'Temporary memory an AI provider keeps for the repeated beginning of your prompt. If the start of your prompt stays identical across requests, providers can reuse that work instead of re-reading it from scratch—often at a lower price.',
+    example: 'Putting a changing date or request ID at the top of your system prompt stops reuse.',
+  },
+  {
+    term: 'Benchmark',
+    category: 'Cost & Latency',
+    definition:
+      'A repeatable test that runs the compressor across built-in sample texts and measures how much text is removed and how long it takes in your browser (using 2 warm-up runs plus the median of 9 timed runs).',
+    example: 'Open Benchmarks to compare Safe, Balanced, and Aggressive modes side by side.',
+  },
+  {
+    term: 'API (Web API)',
+    category: 'Protocols',
+    definition:
+      'A web address that lets other programs send text and receive shortened results automatically. Using Headspace in the browser does not need the API—only the header status check and the optional tester call /api/health or /api/compress.',
+    example: 'A script can POST JSON text to /api/compress and get back compressed text and estimates.',
   },
   {
     term: 'Compress-Cache-Retrieve',
@@ -105,7 +133,7 @@ export const GLOSSARY_ENTRIES: GlossaryEntry[] = [
     category: 'Cost & Latency',
     definition:
       'Appending a concise verbosity steering instruction at the very tail of the system prompt to reduce expensive generated output tokens ("Great, let me..." preambles, redundant restatements) without busting the KV prefix cache.',
-    example: 'On Claude Opus 4 ($75/M output vs $15/M input), trimming 30% output saves 5× more per token.',
+    example: 'On Claude Opus 4.0 ($75/M output vs $15/M input), trimming 30% output saves 5× more per token.',
   },
   {
     term: 'Time to First Token',
@@ -135,18 +163,23 @@ export const GLOSSARY_ENTRIES: GlossaryEntry[] = [
 export const FAQ_ENTRIES: FaqEntry[] = [
   {
     category: 'General',
+    q: 'Does Headspace call an AI model (LLM) to summarize my text?',
+    a: 'No. Headspace uses deterministic, rule-based TypeScript code—not an AI model. It never sends your text to OpenAI, Anthropic, Google, or any LLM, and you do not need an API key. Because it is rule-based, it runs quickly in your browser, though it cannot understand nuanced meaning the way a human or LLM can.',
+  },
+  {
+    category: 'General',
     q: 'What is Headspace and how is it different from Headroom?',
-    a: 'Headspace is a clean-room, independently authored TypeScript context compression engine, interactive browser studio, and serverless API inspired by the problem space of local LLM context compression. Unlike proxy-only Python setups with basic static dashboards, Headspace runs zero-dependency directly in the browser and on Vercel Serverless Functions with real-time diffing, an interactive Reversible Vault (CCR), a live KV-cache volatility simulator, live in-browser benchmarking, and 100% original modules (ArrayForge, LogSift, SyntaxFold, PatchTrim, ChunkDedup, ProseDistill).',
+    a: 'Headspace is a clean-room, independently authored TypeScript context compression engine, interactive browser studio, and serverless API inspired by the problem space of local LLM context compression. Unlike proxy-only Python setups with basic static dashboards, Headspace runs zero-dependency directly in the browser and on Vercel Serverless Functions with real-time diffing, an interactive Vault (saved original texts), a live cache-reuse checker, live in-browser benchmarking, and original rule-based modules (ArrayForge, LogSift, SyntaxFold, PatchTrim, ChunkDedup, ProseDistill).',
   },
   {
     category: 'General',
     q: 'Does Headspace send my logs, code, or API keys to any external server?',
-    a: 'No. In the web studio, 100% of compression, tokenization, Vault storage (localStorage), cache auditing, and benchmarking execute locally inside your browser tab with zero network calls and no API key required. The optional /api/compress endpoint is stateless and only processes payloads you explicitly POST to it.',
+    a: 'Your compression runs, token estimates, Vault backups (localStorage), cache checks, and benchmarks all execute locally inside your browser tab—no API key is required and nothing is uploaded when you edit or compress text. Only two optional features touch the network: the header API status badge pings GET /api/health (sending no text), and the optional API Tester in "How It Works & API" sends whatever text you click to send to the stateless POST /api/compress endpoint.',
   },
   {
     category: 'Safety & Accuracy',
     q: 'Will compressing logs or JSON hide the bug or FATAL error I am debugging?',
-    a: 'That is the #1 invariant Headspace enforces. LogSift never collapses WARN/ERROR/FATAL/PANIC lines or their indented stack traces — they are emitted verbatim with original line numbers. ArrayForge computes statistical z-score/IQR fences and checks error/status fields so failing HTTP 4xx/5xx records, populated error fields, first/last boundaries, and numeric latency outliers are always preserved.',
+    a: 'Headspace uses rule-based heuristics designed to keep important clues: LogSift targets WARN (in safe/balanced), ERROR, FATAL, PANIC, and indented stack trace lines verbatim, and ArrayForge keeps HTTP 4xx/5xx records, error fields, first/last items, and numeric outliers. However, rule-based compression cannot guarantee full meaning preservation for every possible input—always review important outputs and keep originals in the Vault.',
   },
   {
     category: 'Safety & Accuracy',
@@ -171,7 +204,7 @@ export const FAQ_ENTRIES: FaqEntry[] = [
   {
     category: 'Caching & Cost',
     q: 'What is Output Shaping and why does it matter?',
-    a: 'Input tokens are only half the bill — output tokens typically cost 3× to 5× more per million tokens (e.g., $75/M output vs $15/M input on Claude Opus 4). OutputShaper appends a concise verbosity directive strictly to the tail of your system prompt, keeping your earlier prefix cache intact while trimming ceremonial filler.',
+    a: 'Input tokens are only half the bill — output tokens typically cost 3× to 5× more per million tokens (e.g., $75/M output vs $15/M input on Claude Opus 4.0). OutputShaper appends a concise verbosity directive strictly to the tail of your system prompt, keeping your earlier prefix cache intact while reducing ceremonial filler.',
   },
   {
     category: 'Integration',

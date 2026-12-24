@@ -35,14 +35,14 @@ export function DocsView() {
     <div className="hs-fade-in flex flex-col gap-6 min-w-0">
       <div>
         <Badge tone="cyan" className="mb-2">
-          <BookOpen className="h-3 w-3" aria-hidden="true" /> Concepts, Terminology &amp; Support
+          <BookOpen className="h-3 w-3" aria-hidden="true" /> Plain Terms &amp; Common Questions
         </Badge>
         <h1 className="text-2xl font-bold tracking-tight text-[var(--hs-text)]">
-          Glossary &amp; Frequently Asked Questions
+          Help &amp; Glossary (Plain Terms &amp; FAQ)
         </h1>
         <p className="mt-1 max-w-2xl text-sm text-[var(--hs-text-muted)]">
-          Plain-language definitions for context compression, prompt caching, timing methodology,
-          and reversible retrieval.
+          Everyday definitions for tokens, context, caching, the Vault, benchmarks, and the optional
+          API—plus honest answers about what Headspace can and cannot do.
         </p>
       </div>
 
@@ -59,7 +59,7 @@ export function DocsView() {
           type="text"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search terms (e.g., CCR, KV-cache, Jaccard, BPE) or FAQ questions..."
+          placeholder="Search terms (e.g., token, context, cache, Vault, API) or FAQ questions..."
           className="hs-input w-full py-2.5 pl-9 pr-4 text-sm"
         />
       </div>
