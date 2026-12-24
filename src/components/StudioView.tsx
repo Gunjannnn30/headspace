@@ -153,7 +153,7 @@ export function StudioView({
   const inputBytes = useMemo(() => utf8ByteLength(input), [input]);
   const exceedsLlmLimit = inputBytes > LLM_BYTE_LIMIT;
   const exceedsLocalApiLimit = inputBytes > LOCAL_API_BYTE_LIMIT;
-  const inputTokensEst = useMemo(() => estimateTokens(input), [input]);
+  const inputTokensEst = result.tokensBefore;
   const model = getModelPricing(modelId);
 
   const llmConfigured = apiHealth.status === 'online' && apiHealth.llm?.configured === true;
@@ -636,7 +636,7 @@ console.log(\`Estimated tokens saved: \${result.tokensSaved} (\${result.compress
             <div className="flex items-center gap-2">
               <span
                 className="font-mono text-[11px] text-[var(--hs-text-dim)] tabular-nums"
-                title="Tokens are small chunks of text (roughly 3–4 letters each) that AI models count and bill for."
+                title="Tokens are small chunks of text (roughly 3–4 letters each) that AI models count and bill for. Uses the selected model profile in Advanced details."
               >
                 ~{inputTokensEst.toLocaleString()} tokens
               </span>
