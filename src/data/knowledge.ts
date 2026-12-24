@@ -163,8 +163,8 @@ export const GLOSSARY_ENTRIES: GlossaryEntry[] = [
 export const FAQ_ENTRIES: FaqEntry[] = [
   {
     category: 'General',
-    q: 'Does Headspace call an AI model (LLM) to summarize my text?',
-    a: 'No. Headspace uses deterministic, rule-based TypeScript code—not an AI model. It never sends your text to OpenAI, Anthropic, Google, or any LLM, and you do not need an API key. Because it is rule-based, it runs quickly in your browser, though it cannot understand nuanced meaning the way a human or LLM can.',
+    q: 'Does Headspace call a real AI model (LLM)?',
+    a: 'Yes — optionally! In Shorten Prompt, clicking "Shorten with AI" calls the server-side /api/shorten endpoint using whichever provider key (OpenAI, Anthropic, or Gemini) the site owner configured in Vercel Environment Variables. If no key is configured, the app says so clearly and never fakes a result. "Quick Local Trim" stays 100% in your browser using rule-based code and never sends your text anywhere.',
   },
   {
     category: 'General',
@@ -173,8 +173,8 @@ export const FAQ_ENTRIES: FaqEntry[] = [
   },
   {
     category: 'General',
-    q: 'Does Headspace send my logs, code, or API keys to any external server?',
-    a: 'Your compression runs, token estimates, Vault backups (localStorage), cache checks, and benchmarks all execute locally inside your browser tab—no API key is required and nothing is uploaded when you edit or compress text. Only two optional features touch the network: the header API status badge pings GET /api/health (sending no text), and the optional API Tester in "How It Works & API" sends whatever text you click to send to the stateless POST /api/compress endpoint.',
+    q: 'Does Headspace send my text or API keys to any external server?',
+    a: 'Only if you explicitly click "Shorten with AI" (which sends the text in the editor and optional goals to /api/shorten and the server’s configured AI provider) or use the optional API Tester in Setup & API. "Quick Local Trim", Saved Originals, Prompt Reuse checks, Speed Tests, and History run completely inside your browser. API keys live strictly on the server and are never exposed in client code or browser storage.',
   },
   {
     category: 'Safety & Accuracy',

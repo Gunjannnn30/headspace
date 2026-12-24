@@ -24,6 +24,8 @@ import type {
   SessionHistoryItem,
   VaultEntry,
 } from './engine';
+import { PROMPT_STARTERS } from './data/promptStarters';
+import type { PromptStarter } from './data/promptStarters';
 import { useApiHealth } from './hooks/useApiHealth';
 import { saveListWithQuota } from './utils/storage';
 import { StudioView } from './components/StudioView';
@@ -41,7 +43,7 @@ const VAULT_STORAGE_KEY = 'headspace.vault.v1';
 const HISTORY_STORAGE_KEY = 'headspace.history.v1';
 const THEME_STORAGE_KEY = 'headspace.theme.v1';
 const SIDEBAR_STORAGE_KEY = 'headspace.sidebar.collapsed.v1';
-const APP_VERSION = 'v1.0.0';
+const APP_VERSION = 'v1.1.0';
 
 const NAV_ITEMS: Array<{
   id: NavId;
@@ -50,13 +52,13 @@ const NAV_ITEMS: Array<{
   hint: string;
   key: string;
 }> = [
-  { id: 'studio', label: 'Compression Studio', icon: Sparkles, hint: 'Shorten & compare', key: '1' },
-  { id: 'vault', label: 'Vault (Originals)', icon: Database, hint: 'Local text backups', key: '2' },
-  { id: 'cache', label: 'Cache Check', icon: ShieldCheck, hint: 'Keep prompt reuse', key: '3' },
-  { id: 'benchmarks', label: 'Benchmarks', icon: BarChart3, hint: 'Speed & size tests', key: '4' },
-  { id: 'architecture', label: 'How It Works & API', icon: Workflow, hint: 'Steps & optional API', key: '5' },
-  { id: 'analytics', label: 'Saved History', icon: Activity, hint: 'Local browser log', key: '6' },
-  { id: 'docs', label: 'Help & Glossary', icon: BookOpen, hint: 'Plain terms & FAQ', key: '7' },
+  { id: 'studio', label: 'Shorten Prompt', icon: Sparkles, hint: 'AI or local trim', key: '1' },
+  { id: 'vault', label: 'Saved Originals', icon: Database, hint: 'Local backups', key: '2' },
+  { id: 'cache', label: 'Prompt Reuse', icon: ShieldCheck, hint: 'Check changing text', key: '3' },
+  { id: 'benchmarks', label: 'Speed Tests', icon: BarChart3, hint: 'Compare sample sizes', key: '4' },
+  { id: 'architecture', label: 'Setup & API', icon: Workflow, hint: 'AI key & web API', key: '5' },
+  { id: 'analytics', label: 'History', icon: Activity, hint: 'Saved runs on device', key: '6' },
+  { id: 'docs', label: 'Help & Terms', icon: BookOpen, hint: 'Plain words & FAQ', key: '7' },
 ];
 
 function loadJson<T>(key: string, fallback: T): T {
@@ -69,6 +71,7 @@ function loadJson<T>(key: string, fallback: T): T {
 }
 
 export default function App() {
+  const defaultStarter = PROMPT_STARTERS[0];
   const defaultPreset = PRESET_SCENARIOS[0];
   const apiHealth = useApiHealth();
   const [nav, setNav] = useState<NavId>('studio');
@@ -161,14 +164,15 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [paletteOpen, mobileMenuOpen]);
 
-  const [activePresetId, setActivePresetId] = useState(defaultPreset.id);
-  const [input, setInput] = useState(defaultPreset.payload);
+  const [activePresetId, setActivePresetId] = useState(defaultStarter.id);
+  const [input, setInput] = useState(defaultStarter.text);
+  const [goals, setGoals] = useState(defaultStarter.goals);
   const [systemPrompt, setSystemPrompt] = useState(defaultPreset.systemPrompt);
   const [mode, setMode] = useState<CompressionMode>('balanced');
   const [modelId, setModelId] = useState('claude-sonnet-4');
   const [forceKind, setForceKind] = useState<ContentKind | 'auto'>('auto');
   const [targetBudget, setTargetBudget] = useState(0);
-  const [outputShaper, setOutputShaper] = useState(true);
+  const [outputShaper, setOutputShaper] = useState(false);
   const [verbosityLevel, setVerbosityLevel] = useState<1 | 2 | 3>(2);
 
   const [vaultEntries, setVaultEntries] = useState<VaultEntry[]>(() => {
@@ -248,31 +252,49 @@ export default function App() {
     return entry.refId;
   };
 
-  const handleSaveRun = () => {
+  const handleSaveRun = (override?: {
+    label: string;
+    tokensBefore: number;
+    tokensAfter: number;
+    tokensSaved: number;
+    compressionPct: number;
+    latencyMs: number;
+    engine: `LLM:${string}`;
+  }) => {
     const refId = upsertVaultEntry();
-    const label =
-      PRESET_SCENARIOS.find((p) => p.id === activePresetId)?.title ?? 'Custom payload';
+    const defaultLabel =
+      PROMPT_STARTERS.find((s) => s.id === activePresetId)?.label ??
+      PRESET_SCENARIOS.find((p) => p.id === activePresetId)?.title ??
+      'Custom text';
     const record: SessionHistoryItem = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       timestamp: new Date().toISOString(),
-      label,
+      label: override?.label ?? defaultLabel,
       contentKind: result.contentKind,
-      engine: result.engine,
+      engine: override?.engine ?? result.engine,
       mode: result.mode,
-      tokensBefore: result.tokensBefore,
-      tokensAfter: result.tokensAfter,
-      tokensSaved: result.tokensSaved,
-      compressionPct: result.compressionPct,
-      latencyMs: result.latencyMs,
+      tokensBefore: override?.tokensBefore ?? result.tokensBefore,
+      tokensAfter: override?.tokensAfter ?? result.tokensAfter,
+      tokensSaved: override?.tokensSaved ?? result.tokensSaved,
+      compressionPct: override?.compressionPct ?? result.compressionPct,
+      latencyMs: override?.latencyMs ?? result.latencyMs,
       savedUsdPer1k: result.estimatedSavedPer1kUsd,
       vaultRefId: refId,
     };
     setHistory((prev) => [record, ...prev].slice(0, 100));
   };
 
+  const handleSelectStarter = useCallback((starter: PromptStarter) => {
+    setActivePresetId(starter.id);
+    setInput(starter.text);
+    setGoals(starter.goals);
+    setForceKind('auto');
+  }, []);
+
   const handleSelectPreset = useCallback((preset: PresetScenario) => {
     setActivePresetId(preset.id);
     setInput(preset.payload);
+    setGoals('');
     setSystemPrompt(preset.systemPrompt);
     setForceKind('auto');
     if (preset.defaultMode) setMode(preset.defaultMode);
@@ -298,25 +320,31 @@ export default function App() {
   const activeNavItem = NAV_ITEMS.find((n) => n.id === nav) ?? NAV_ITEMS[0];
 
   const apiPillClasses =
-    apiHealth.status === 'online'
+    apiHealth.status === 'online' && apiHealth.llm?.configured
       ? 'border-[var(--hs-accent-border)] bg-[var(--hs-accent-soft)] text-[var(--hs-accent)]'
-      : apiHealth.status === 'checking'
-        ? 'border-[color-mix(in_srgb,var(--hs-cyan)_30%,transparent)] bg-[var(--hs-cyan-soft)] text-[var(--hs-cyan)]'
-        : 'border-[color-mix(in_srgb,var(--hs-rose)_35%,transparent)] bg-[var(--hs-rose-soft)] text-[var(--hs-rose)]';
+      : apiHealth.status === 'online'
+        ? 'border-[color-mix(in_srgb,var(--hs-amber)_35%,transparent)] bg-[var(--hs-amber-soft)] text-[var(--hs-amber)]'
+        : apiHealth.status === 'checking'
+          ? 'border-[color-mix(in_srgb,var(--hs-cyan)_30%,transparent)] bg-[var(--hs-cyan-soft)] text-[var(--hs-cyan)]'
+          : 'border-[color-mix(in_srgb,var(--hs-rose)_35%,transparent)] bg-[var(--hs-rose-soft)] text-[var(--hs-rose)]';
 
   const apiDotClass =
-    apiHealth.status === 'online'
+    apiHealth.status === 'online' && apiHealth.llm?.configured
       ? 'bg-[var(--hs-accent)]'
-      : apiHealth.status === 'checking'
-        ? 'bg-[var(--hs-cyan)]'
-        : 'bg-[var(--hs-rose)]';
+      : apiHealth.status === 'online'
+        ? 'bg-[var(--hs-amber)]'
+        : apiHealth.status === 'checking'
+          ? 'bg-[var(--hs-cyan)]'
+          : 'bg-[var(--hs-rose)]';
 
   const apiStatusText =
-    apiHealth.status === 'online'
-      ? `API online${apiHealth.latencyMs !== null ? ` · ${apiHealth.latencyMs}ms` : ''}`
-      : apiHealth.status === 'checking'
-        ? 'API checking…'
-        : 'API offline';
+    apiHealth.status === 'online' && apiHealth.llm?.configured
+      ? `AI ready · ${apiHealth.llm.provider}`
+      : apiHealth.status === 'online'
+        ? 'AI key not set'
+        : apiHealth.status === 'checking'
+          ? 'Checking server…'
+          : 'Server offline';
 
   return (
     <div className="min-h-screen flex min-w-0 overflow-x-clip bg-transparent text-[var(--hs-text)]">
@@ -358,7 +386,7 @@ export default function App() {
                 </span>
               </div>
               <div className="truncate text-[10.5px] text-[var(--hs-text-dim)]">
-                Context Compression Studio
+                Prompt Shortener
               </div>
             </div>
           )}
@@ -593,6 +621,8 @@ export default function App() {
                 setInput(val);
                 if (activePresetId !== 'custom') setActivePresetId('custom');
               }}
+              goals={goals}
+              onGoalsChange={setGoals}
               systemPrompt={systemPrompt}
               mode={mode}
               onModeChange={setMode}
@@ -608,10 +638,13 @@ export default function App() {
               onVerbosityLevelChange={setVerbosityLevel}
               activePresetId={activePresetId}
               onSelectPreset={handleSelectPreset}
+              onSelectStarter={handleSelectStarter}
               result={result}
+              apiHealth={apiHealth}
               onSaveRun={handleSaveRun}
               onOpenVault={handleOpenVault}
               onOpenCacheAligner={() => setNav('cache')}
+              onOpenSetupGuide={() => setNav('architecture')}
               onToast={showToast}
             />
           )}
@@ -670,7 +703,7 @@ export default function App() {
           >
             Gunjan Jain
           </a>{' '}
-          · MIT License · Does not call an AI model · Press <span className="hs-kbd mx-0.5">⌘K</span> for shortcuts
+          · MIT License · AI mode sends text only when you click Shorten with AI · Press <span className="hs-kbd mx-0.5">⌘K</span> for shortcuts
         </footer>
       </div>
 

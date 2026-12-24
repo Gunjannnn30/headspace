@@ -51,33 +51,76 @@
 
 ## What Is Headspace? (Plain English)
 
-**Headspace helps you shorten text sent to AI models, compare the before/after, and estimate token/cost savings.**
+**Headspace helps you shorten a long prompt without losing your goal, compare before and after, and see estimated token savings.**
 
-When you paste big server logs, JSON data, code files, or Git diffs into an AI tool (like ChatGPT, Claude, or Gemini), most of that text is repetitive clutter. AI providers charge by **tokens** (small chunks of text, roughly 3–4 letters each), and too much clutter wastes money, slows down replies, and makes it harder for the AI to spot the real problem.
+It offers **two clear modes** in one simple workspace:
 
-**Who it helps:**
-- **Developers & SREs** pasting noisy logs, API responses, or code diffs into AI coding tools.
-- **Beginners learning about AI costs** who want to see what tokens, context, and prompt caching actually mean without signing up or paying for an API key.
-- **AI app builders** who want a small, zero-dependency TypeScript library or optional web API to trim repetitive text before sending it to an LLM.
+1. **Shorten with AI (real server-side LLM integration — `POST /api/shorten`)**
+   Sends your prompt and optional **Goals to keep** to a configured AI provider (`OpenAI`, `Anthropic`, or `Gemini`) via a server-only Vercel function. Returns revised text plus a short **What changed** summary. Requires one provider API key in Vercel Environment Variables; if no key is configured, the app says so clearly and **never fakes a result**.
+2. **Quick Local Trim (rule-based, zero-network browser mode)**
+   Always available right in your browser with no API key and no uploads. Best for repetitive server logs, JSON arrays, source code, Git diffs, and overlapping search chunks.
 
-**Three things to know right away:**
-- **Does not call an AI model (LLM).** Headspace uses fast, deterministic, rule-based TypeScript code — no API key needed.
+**Honest reminders:**
+- **Review every result.** Both AI rewrites and rule-based trimming can subtly change meaning, numbers, tone, or rules.
 - **Token and dollar numbers are estimates.** Exact billing comes from your AI provider's response usage fields.
-- **Cannot guarantee full meaning preservation.** Rule-based shortening aims to keep errors, outliers, signatures, and edits verbatim, but you should always inspect important results (and keep originals in the local **Vault**).
+- **API keys stay server-side only.** Never exposed in client code, browser storage, logs, screenshots, or Git.
 
 - **Live Web App:** [`https://headspace-ai.vercel.app`](https://headspace-ai.vercel.app)
-- **Live Health Check:** [`https://headspace-ai.vercel.app/api/health`](https://headspace-ai.vercel.app/api/health)
-- **Optional Compression API:** `POST https://headspace-ai.vercel.app/api/compress`
+- **Live Health Check:** [`https://headspace-ai.vercel.app/api/health`](https://headspace-ai.vercel.app/api/health) *(reports whether the AI key is configured — never exposes secrets)*
+- **AI Rewrite Endpoint:** `POST https://headspace-ai.vercel.app/api/shorten`
+- **Local Rule-Based API:** `POST https://headspace-ai.vercel.app/api/compress`
 - **Source Code:** [`https://github.com/Gunjannnn30/headspace`](https://github.com/Gunjannnn30/headspace)
 
 ---
 
 ## 30-Second Try-It
 
-1. Open **[https://headspace-ai.vercel.app](https://headspace-ai.vercel.app)** — nothing to install, no account, no API key.
-2. **Paste text or choose an example** (the default example is a realistic server incident log).
-3. Headspace **compresses it automatically right in your browser**.
-4. **Compare before & after** using the **Compressed**, **Diff View**, **Signals**, and **Trace** tabs. Click **Save Run** to keep a local backup of the original text in your **Vault**.
+1. Open **[https://headspace-ai.vercel.app](https://headspace-ai.vercel.app)**.
+2. Read or edit the preloaded **Work email draft** (or pick **Article outline** or **Study notes summary**).
+3. Click **Shorten with AI** *(when a provider key is set on Vercel)* **or** click **Quick Local Trim** *(works instantly in your browser without sending data)*.
+4. Compare **Original** vs. **Shortened result**, read **What changed**, and copy the version you want. Open **Advanced details** only if you want technical samples, diff view, pricing estimates, or developer snippets.
+
+---
+
+## Enabling Live AI Shortening (Vercel Environment Variables)
+
+The production deployment checks server environment variables automatically and reports its status on `GET /api/health` and in the UI (`AI ready` vs. `AI model not set up yet`).
+
+To enable **Shorten with AI** on Vercel:
+
+1. Open your Vercel project → **Settings → Environment Variables**.
+2. Add **one** required API key (do **not** commit keys to Git or paste them into chat):
+
+| Required Variable (pick one) | Provider | Default Model |
+|---|---|---|
+| `OPENAI_API_KEY` | OpenAI (or compatible endpoint) | `gpt-4o-mini` |
+| `ANTHROPIC_API_KEY` | Anthropic | `claude-haiku-4-5-20251001` |
+| `GEMINI_API_KEY` *(or `GOOGLE_API_KEY`)* | Google Gemini | `gemini-2.5-flash` |
+
+3. Optional overrides:
+   - `LLM_PROVIDER`: `openai` \| `anthropic` \| `gemini` *(auto-detected if omitted)*
+   - `LLM_MODEL`: exact model ID to call
+   - `LLM_BASE_URL`: custom `https://` OpenAI-compatible base URL *(e.g. OpenRouter, Groq)*
+   - `LLM_TIMEOUT_MS`: request timeout in milliseconds *(default `20000`, clamped `1000–45000`)*
+4. Redeploy the project (`vercel deploy --prod`).
+
+**Safety limits built into `POST /api/shorten`:**
+- Max `24,000` UTF-8 bytes input (`HTTP 413` above limit) and `1,000` bytes for `preserveGoals`.
+- Best-effort per-IP rate limit: `12` requests/minute per warm serverless instance (`HTTP 429` + `Retry-After`).
+- Clear errors for unconfigured (`503`), rate limit (`429`), timeout (`504`), upstream auth/provider error (`502`, secret redacted), and empty/invalid model output (`502`).
+
+---
+
+## Privacy & Data Flow
+
+| Action | Where your text goes |
+|---|---|
+| Typing, editing, **Quick Local Trim** | Stays 100% inside your browser tab (zero uploads). |
+| **Saved Originals** & **History** | Saved privately in your browser's `localStorage` (max 25 backups / 100 history items). |
+| **Prompt Reuse** & **Speed Tests** | Run completely inside your browser. |
+| Header status badge (`GET /api/health`) | Pings the server for health and whether an AI key is configured (sends no text). |
+| Clicking **Shorten with AI** | Sends the text in the editor + optional goals to `POST /api/shorten` → configured AI provider. |
+| Clicking **Send Test Request** in **Setup & API** | Sends the chosen test case to `POST /api/compress`. |
 
 ---
 
@@ -645,9 +688,10 @@ npm run dev
 ### Type-Check, Test & Build
 
 ```bash
-npm run lint     # Strict tsc --noEmit across src/ and api/
-npm test         # Runs Vitest suite (23/23 assertions across engine, storage, and API)
-npm run build    # Produces optimized production bundle in dist/
+# Type-check, test (including mocked LLM provider & endpoint tests), and build
+npm run lint
+npm test
+npm run build
 ```
 
 ### Deploy to Vercel

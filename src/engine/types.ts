@@ -173,7 +173,7 @@ export interface SessionHistoryItem {
   timestamp: string;
   label: string;
   contentKind: ContentKind;
-  engine: EngineName;
+  engine: EngineName | `LLM:${string}`;
   mode: CompressionMode;
   tokensBefore: number;
   tokensAfter: number;

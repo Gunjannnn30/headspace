@@ -84,15 +84,13 @@ export function VaultView({
             <Badge tone="neutral">{formatBytes(storageBytes)} in browser storage</Badge>
           </div>
           <h1 className="text-2xl font-bold tracking-tight text-[var(--hs-text)]">
-            Vault (Saved Original Texts)
+            Saved Originals (Local Backups)
           </h1>
           <p className="mt-1 max-w-2xl text-sm text-[var(--hs-text-muted)]">
-            The <strong className="text-[var(--hs-text)]">Vault</strong> is a local backup shelf
-            that saves your full, unmodified text before compression—so if a shortened result drops
-            a detail you need, you can look it back up here. Stored{' '}
-            <strong>only in this browser’s <code className="font-mono">localStorage</code></strong>{' '}
-            (max 25 entries, never uploaded; oldest entries are evicted if storage fills up).
-            Deleting removes entries from this device permanently.
+            A private backup shelf that saves your full, original text before shortening—so if a
+            shortened version drops something you need, you can copy it back here. Stored{' '}
+            <strong>only in this browser</strong> (max 25 entries, never uploaded; oldest entries
+            are removed if browser storage fills up).
           </p>
         </div>
 
@@ -140,9 +138,8 @@ export function VaultView({
           <Database className="h-10 w-10 text-[var(--hs-text-dim)] opacity-40" aria-hidden="true" />
           <h2 className="text-sm font-semibold text-[var(--hs-text)]">Your local Vault is empty</h2>
           <p className="max-w-md text-xs text-[var(--hs-text-muted)]">
-            Open Compression Studio and click <strong>Save Run</strong> or the{' '}
-            <code className="font-mono">Local Vault: hs_…</code> link beneath the output to save an
-            unmodified original snapshot here.
+            Open <strong>Shorten Prompt</strong> and click <strong>Save Copy</strong> to keep a
+            private backup of your original text here.
           </p>
         </div>
       ) : filtered.length === 0 ? (

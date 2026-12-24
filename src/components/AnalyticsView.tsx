@@ -81,12 +81,12 @@ export function AnalyticsView({
             <Activity className="h-3 w-3" aria-hidden="true" /> Local-Only Telemetry
           </Badge>
           <h1 className="text-2xl font-bold tracking-tight text-[var(--hs-text)]">
-            Saved History (Local Browser Log)
+            History (Saved on This Device)
           </h1>
           <p className="mt-1 max-w-2xl text-sm text-[var(--hs-text-muted)]">
-            Tracks runs you save with <strong>Save Run</strong> in Compression Studio. Stored only in
-            this browser’s <code className="font-mono">localStorage</code> (up to 100 items, never
-            uploaded). Token and dollar figures are estimates.
+            Tracks comparisons you save with <strong>Save Copy</strong> in Shorten Prompt. Stored
+            only in this browser (up to 100 items, never uploaded). Token and dollar figures are
+            estimates.
           </p>
         </div>
 
@@ -172,7 +172,7 @@ export function AnalyticsView({
         </div>
         {history.length === 0 ? (
           <div className="p-10 text-center text-xs text-[var(--hs-text-muted)]">
-            No runs saved yet. Click <strong>Save Run</strong> in Compression Studio to record
+            No runs saved yet. Click <strong>Save Copy</strong> in Shorten Prompt to record
             comparisons in this browser.
           </div>
         ) : (

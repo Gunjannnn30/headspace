@@ -81,12 +81,12 @@ export function CacheAlignerView({
             )}
           </Badge>
           <h1 className="text-2xl font-bold tracking-tight text-[var(--hs-text)]">
-            Cache Check (Keep Prompt Reuse Working)
+            Prompt Reuse Check
           </h1>
           <p className="mt-1 max-w-2xl text-sm text-[var(--hs-text-muted)]">
-            A <strong>cache</strong> lets AI providers reuse the unchanged start of your prompt at a
-            discount. Putting a changing timestamp or random ID near the top breaks reuse. Paste your
-            instructions here to check locally — nothing is rewritten or sent to an AI model.
+            AI providers save you money when the start of your instructions stays identical across
+            requests (called a <strong>prompt cache</strong>). Adding today’s date or a random ID at
+            the top breaks reuse. Paste instructions here to check locally.
           </p>
         </div>
 

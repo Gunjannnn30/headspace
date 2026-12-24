@@ -148,16 +148,89 @@ export function ArchitectureView({ apiHealth }: { apiHealth: ApiHealthState }) {
     <div className="hs-fade-in flex flex-col gap-5 min-w-0">
       <div>
         <Badge tone="cyan" className="mb-2">
-          <Workflow className="h-3 w-3" aria-hidden="true" /> System Design &amp; Remote API
+          <Workflow className="h-3 w-3" aria-hidden="true" /> Setup Guide &amp; Optional API
         </Badge>
         <h1 className="text-2xl font-bold tracking-tight text-[var(--hs-text)]">
-          How It Works &amp; Optional Web API
+          Setup &amp; Web API
         </h1>
         <p className="mt-1 max-w-2xl text-sm text-[var(--hs-text-muted)]">
-          Headspace runs the same rule-based text-shortening code inside this browser and on an
-          optional <strong>API</strong> (a web address other apps can send text to automatically).
-          It never calls an AI model, and compression cannot guarantee every nuance survives —
-          always review important outputs.
+          Connect a real AI provider for <strong>Shorten with AI</strong> using server-side
+          environment variables (API keys are never sent to the browser), or explore how the
+          rule-based local trimmer and optional web <strong>API</strong> work.
+        </p>
+      </div>
+
+      {/* Real LLM Provider Setup Card */}
+      <div className="hs-card flex flex-col gap-3 p-4 sm:p-5 min-w-0">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-sm font-semibold text-[var(--hs-text)]">
+                Live AI Provider Status (POST /api/shorten)
+              </h2>
+              <Badge
+                tone={
+                  apiHealth.status === 'online' && apiHealth.llm?.configured
+                    ? 'accent'
+                    : apiHealth.status === 'online'
+                      ? 'amber'
+                      : 'neutral'
+                }
+              >
+                {apiHealth.status === 'online' && apiHealth.llm?.configured
+                  ? `Configured · ${apiHealth.llm.provider}${apiHealth.llm.model ? ` (${apiHealth.llm.model})` : ''}`
+                  : apiHealth.status === 'online'
+                    ? 'Not configured yet'
+                    : apiHealth.status === 'checking'
+                      ? 'Checking…'
+                      : 'Server offline'}
+              </Badge>
+            </div>
+            <p className="mt-1 text-xs leading-relaxed text-[var(--hs-text-muted)]">
+              Add <strong>one</strong> provider key in your Vercel project under{' '}
+              <strong>Settings → Environment Variables</strong>, then redeploy. Never commit keys to
+              Git or paste them into chat.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={apiHealth.recheck}
+            disabled={apiHealth.status === 'checking'}
+            className="hs-btn-ghost inline-flex items-center gap-1.5 px-3 py-1.5 text-xs disabled:opacity-50"
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${apiHealth.status === 'checking' ? 'motion-safe:animate-spin' : ''}`}
+              aria-hidden="true"
+            />
+            Recheck status
+          </button>
+        </div>
+
+        <div className="grid gap-3 md:grid-cols-2 text-xs">
+          <div className="rounded-lg border border-[var(--hs-border)] bg-[var(--hs-code-bg)] p-3.5">
+            <div className="mb-1.5 font-semibold text-[var(--hs-text)]">Required (pick one)</div>
+            <ul className="space-y-1 font-mono text-[11.5px] text-[var(--hs-cyan)]">
+              <li>OPENAI_API_KEY <span className="font-sans text-[var(--hs-text-dim)]">— defaults to gpt-4o-mini</span></li>
+              <li>ANTHROPIC_API_KEY <span className="font-sans text-[var(--hs-text-dim)]">— defaults to claude-haiku-4-5-20251001</span></li>
+              <li>GEMINI_API_KEY <span className="font-sans text-[var(--hs-text-dim)]">— defaults to gemini-2.5-flash</span></li>
+            </ul>
+          </div>
+          <div className="rounded-lg border border-[var(--hs-border)] bg-[var(--hs-code-bg)] p-3.5">
+            <div className="mb-1.5 font-semibold text-[var(--hs-text)]">Optional overrides</div>
+            <ul className="space-y-1 font-mono text-[11.5px] text-[var(--hs-text-muted)]">
+              <li>LLM_PROVIDER <span className="font-sans text-[var(--hs-text-dim)]">— openai | anthropic | gemini</span></li>
+              <li>LLM_MODEL <span className="font-sans text-[var(--hs-text-dim)]">— exact model ID to call</span></li>
+              <li>LLM_BASE_URL <span className="font-sans text-[var(--hs-text-dim)]">— https:// OpenAI-compatible URL</span></li>
+              <li>LLM_TIMEOUT_MS <span className="font-sans text-[var(--hs-text-dim)]">— default 20000 ms (1–45s)</span></li>
+            </ul>
+          </div>
+        </div>
+
+        <p className="text-[11px] leading-relaxed text-[var(--hs-text-dim)]">
+          Requests to <code className="font-mono">/api/shorten</code> are capped at 24,000 UTF-8
+          bytes and best-effort rate-limited (12 requests/min per IP per serverless instance). Until
+          a key is configured, the endpoint returns <code className="font-mono">HTTP 503</code> and
+          never fakes a rewrite.
         </p>
       </div>
 

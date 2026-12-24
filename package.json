@@ -1,7 +1,7 @@
 {
   "name": "headspace-ai",
-  "version": "1.0.0",
-  "description": "High-precision context compression studio, reversible vault, KV-cache aligner, and serverless API for LLM agents.",
+  "version": "1.1.0",
+  "description": "Shorten long prompts with a configurable server-side AI model or rule-based local browser compression.",
   "type": "module",
   "author": "Gunjan Jain <gunjan.workbusiness@gmail.com>",
   "license": "MIT",

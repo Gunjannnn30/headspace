@@ -120,12 +120,12 @@ export function BenchmarksView({
             <BarChart3 className="h-3 w-3" aria-hidden="true" /> Executed Locally · Warm Median
           </Badge>
           <h1 className="text-2xl font-bold tracking-tight text-[var(--hs-text)]">
-            Benchmarks (Speed &amp; Size Tests)
+            Speed Tests (Local Samples)
           </h1>
           <p className="mt-1 max-w-2xl text-sm text-[var(--hs-text-muted)]">
-            A <strong>benchmark</strong> tests how much Headspace shortens each built-in example and
-            how fast it runs locally in your browser ({WARMUP_RUNS} warm-up passes + median of{' '}
-            {ITERATIONS} runs). All token and cost figures are estimates; no AI model is called.
+            Runs the browser-only local trimmer across 7 technical sample texts to measure size
+            reduction and speed ({WARMUP_RUNS} warm-up passes + median of {ITERATIONS} runs). All
+            token and cost figures are estimates; no AI model is called here.
           </p>
         </div>
 

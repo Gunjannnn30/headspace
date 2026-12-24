@@ -38,11 +38,11 @@ export function DocsView() {
           <BookOpen className="h-3 w-3" aria-hidden="true" /> Plain Terms &amp; Common Questions
         </Badge>
         <h1 className="text-2xl font-bold tracking-tight text-[var(--hs-text)]">
-          Help &amp; Glossary (Plain Terms &amp; FAQ)
+          Help &amp; Plain Terms
         </h1>
         <p className="mt-1 max-w-2xl text-sm text-[var(--hs-text-muted)]">
-          Everyday definitions for tokens, context, caching, the Vault, benchmarks, and the optional
-          API—plus honest answers about what Headspace can and cannot do.
+          Simple definitions for words you might see here (token, prompt cache, API, backup), plus
+          straightforward answers about AI mode vs. local mode and privacy.
         </p>
       </div>
 

@@ -59,13 +59,13 @@ export function CommandPalette({
 
   const actions = useMemo<PaletteAction[]>(() => {
     const navActions: PaletteAction[] = [
-      { id: 'nav-studio', group: 'Navigation', label: 'Compression Studio (Shorten & compare)', hint: '1', icon: Sparkles, run: () => onNavigate('studio') },
-      { id: 'nav-vault', group: 'Navigation', label: 'Vault (Originals — Local backups)', hint: '2', icon: Database, run: () => onNavigate('vault') },
-      { id: 'nav-cache', group: 'Navigation', label: 'Cache Check (Keep prompt reuse)', hint: '3', icon: ShieldCheck, run: () => onNavigate('cache') },
-      { id: 'nav-bench', group: 'Navigation', label: 'Benchmarks (Speed & size tests)', hint: '4', icon: BarChart3, run: () => onNavigate('benchmarks') },
-      { id: 'nav-arch', group: 'Navigation', label: 'How It Works & API', hint: '5', icon: Workflow, run: () => onNavigate('architecture') },
-      { id: 'nav-analytics', group: 'Navigation', label: 'Saved History (Local browser log)', hint: '6', icon: Activity, run: () => onNavigate('analytics') },
-      { id: 'nav-docs', group: 'Navigation', label: 'Help & Glossary (Plain terms & FAQ)', hint: '7', icon: BookOpen, run: () => onNavigate('docs') },
+      { id: 'nav-studio', group: 'Navigation', label: 'Shorten Prompt (AI or local trim)', hint: '1', icon: Sparkles, run: () => onNavigate('studio') },
+      { id: 'nav-vault', group: 'Navigation', label: 'Saved Originals (Local backups)', hint: '2', icon: Database, run: () => onNavigate('vault') },
+      { id: 'nav-cache', group: 'Navigation', label: 'Prompt Reuse (Check changing text)', hint: '3', icon: ShieldCheck, run: () => onNavigate('cache') },
+      { id: 'nav-bench', group: 'Navigation', label: 'Speed Tests (Local samples)', hint: '4', icon: BarChart3, run: () => onNavigate('benchmarks') },
+      { id: 'nav-arch', group: 'Navigation', label: 'Setup & API (AI key & web API)', hint: '5', icon: Workflow, run: () => onNavigate('architecture') },
+      { id: 'nav-analytics', group: 'Navigation', label: 'History (Saved runs on device)', hint: '6', icon: Activity, run: () => onNavigate('analytics') },
+      { id: 'nav-docs', group: 'Navigation', label: 'Help & Terms (Plain words & FAQ)', hint: '7', icon: BookOpen, run: () => onNavigate('docs') },
     ];
 
     const presetActions: PaletteAction[] = PRESET_SCENARIOS.map((preset) => ({
