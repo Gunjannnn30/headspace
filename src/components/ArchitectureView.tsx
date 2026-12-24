@@ -76,7 +76,13 @@ const PIPELINE_STAGES = [
 
 type ApiTestCase = 'sre' | 'empty' | 'oversized';
 
-export function ArchitectureView({ apiHealth }: { apiHealth: ApiHealthState }) {
+export function ArchitectureView({
+  embedded = false,
+  apiHealth,
+}: {
+  embedded?: boolean;
+  apiHealth: ApiHealthState;
+}) {
   const [selectedStage, setSelectedStage] = useState(PIPELINE_STAGES[3].id);
   const [testCase, setTestCase] = useState<ApiTestCase>('sre');
   const [apiTesting, setApiTesting] = useState(false);
@@ -146,19 +152,21 @@ export function ArchitectureView({ apiHealth }: { apiHealth: ApiHealthState }) {
 
   return (
     <div className="hs-fade-in flex flex-col gap-5 min-w-0">
-      <div>
-        <Badge tone="cyan" className="mb-2">
-          <Workflow className="h-3 w-3" aria-hidden="true" /> Setup Guide &amp; Optional API
-        </Badge>
-        <h1 className="text-2xl font-bold tracking-tight text-[var(--hs-text)]">
-          Setup &amp; Web API
-        </h1>
-        <p className="mt-1 max-w-2xl text-sm text-[var(--hs-text-muted)]">
-          Connect a real AI provider for <strong>Shorten with AI</strong> using server-side
-          environment variables (API keys are never sent to the browser), or explore how the
-          rule-based local trimmer and optional web <strong>API</strong> work.
-        </p>
-      </div>
+      {!embedded && (
+        <div>
+          <Badge tone="cyan" className="mb-2">
+            <Workflow className="h-3 w-3" aria-hidden="true" /> Setup Guide &amp; Optional API
+          </Badge>
+          <h1 className="text-2xl font-bold tracking-tight text-[var(--hs-text)]">
+            Setup &amp; Web API
+          </h1>
+          <p className="mt-1 max-w-2xl text-sm text-[var(--hs-text-muted)]">
+            Connect a real AI provider for <strong>Shorten with AI</strong> using server-side
+            environment variables (API keys are never sent to the browser), or explore how the
+            rule-based local trimmer and optional web <strong>API</strong> work.
+          </p>
+        </div>
+      )}
 
       {/* Real LLM Provider Setup Card */}
       <div className="hs-card flex flex-col gap-3 p-4 sm:p-5 min-w-0">

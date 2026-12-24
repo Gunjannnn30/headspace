@@ -13,6 +13,7 @@ import { formatBytes } from '../utils/storage';
 import { Badge, ConfirmDeleteButton, CopyButton } from './UiPrimitives';
 
 interface VaultViewProps {
+  embedded?: boolean;
   entries: VaultEntry[];
   selectedRefId: string | null;
   onSelectRefId: (id: string | null) => void;
@@ -20,9 +21,12 @@ interface VaultViewProps {
   onClearAll: () => void;
   storageBytes: number;
   storageWarning: string | null;
+  onLoadOriginal?: (text: string, label?: string) => void;
+  onBackToShorten?: () => void;
 }
 
 export function VaultView({
+  embedded = false,
   entries,
   selectedRefId,
   onSelectRefId,
@@ -30,6 +34,8 @@ export function VaultView({
   onClearAll,
   storageBytes,
   storageWarning,
+  onLoadOriginal,
+  onBackToShorten,
 }: VaultViewProps) {
   const [query, setQuery] = useState('');
   const [simulatedCall, setSimulatedCall] = useState(false);
@@ -77,20 +83,22 @@ export function VaultView({
     <div className="hs-fade-in flex flex-col gap-4 min-w-0">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
-          <div className="mb-2 flex flex-wrap items-center gap-2">
-            <Badge tone="cyan">
-              <Database className="h-3 w-3" aria-hidden="true" /> Local Text Backups
-            </Badge>
-            <Badge tone="neutral">{formatBytes(storageBytes)} in browser storage</Badge>
-          </div>
-          <h1 className="text-2xl font-bold tracking-tight text-[var(--hs-text)]">
-            Saved Originals (Local Backups)
-          </h1>
-          <p className="mt-1 max-w-2xl text-sm text-[var(--hs-text-muted)]">
-            A private backup shelf that saves your full, original text before shortening—so if a
-            shortened version drops something you need, you can copy it back here. Stored{' '}
-            <strong>only in this browser</strong> (max 25 entries, never uploaded; oldest entries
-            are removed if browser storage fills up).
+          {!embedded && (
+            <>
+              <div className="mb-2 flex flex-wrap items-center gap-2">
+                <Badge tone="cyan">
+                  <Database className="h-3 w-3" aria-hidden="true" /> Local Text Backups
+                </Badge>
+                <Badge tone="neutral">{formatBytes(storageBytes)} in browser storage</Badge>
+              </div>
+              <h1 className="text-2xl font-bold tracking-tight text-[var(--hs-text)]">
+                Saved Originals (Local Backups)
+              </h1>
+            </>
+          )}
+          <p className="mt-1 max-w-2xl text-xs text-[var(--hs-text-muted)]">
+            Full original texts saved in this browser ({formatBytes(storageBytes)}, max 25 items,
+            never uploaded). Pick one to copy or reload into <strong>Shorten</strong>.
           </p>
         </div>
 
@@ -138,9 +146,18 @@ export function VaultView({
           <Database className="h-10 w-10 text-[var(--hs-text-dim)] opacity-40" aria-hidden="true" />
           <h2 className="text-sm font-semibold text-[var(--hs-text)]">Your local Vault is empty</h2>
           <p className="max-w-md text-xs text-[var(--hs-text-muted)]">
-            Open <strong>Shorten Prompt</strong> and click <strong>Save Copy</strong> to keep a
+            Open <strong>Shorten</strong> and click <strong>Save Copy</strong> to keep a
             private backup of your original text here.
           </p>
+          {onBackToShorten && (
+            <button
+              type="button"
+              onClick={onBackToShorten}
+              className="hs-btn-primary mt-2 px-3.5 py-2 text-xs font-semibold"
+            >
+              Go to Shorten
+            </button>
+          )}
         </div>
       ) : filtered.length === 0 ? (
         <div className="hs-card flex flex-col items-center justify-center gap-2 p-10 text-center">
@@ -241,10 +258,19 @@ export function VaultView({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
+                  {onLoadOriginal && (
+                    <button
+                      type="button"
+                      onClick={() => onLoadOriginal(active.original, active.label)}
+                      className="hs-btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs whitespace-nowrap"
+                    >
+                      Load into Shorten
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => setSimulatedCall((v) => !v)}
-                    className="hs-btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs whitespace-nowrap"
+                    className="hs-btn-ghost inline-flex items-center gap-1.5 px-3 py-1.5 text-xs whitespace-nowrap"
                   >
                     <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                     {simulatedCall ? 'Show Original' : 'Preview Lookup Response'}

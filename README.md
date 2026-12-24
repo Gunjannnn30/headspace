@@ -116,11 +116,11 @@ To enable **Shorten with AI** on Vercel:
 | Action | Where your text goes |
 |---|---|
 | Typing, editing, **Quick Local Trim** | Stays 100% inside your browser tab (zero uploads). |
-| **Saved Originals** & **History** | Saved privately in your browser's `localStorage` (max 25 backups / 100 history items). |
-| **Prompt Reuse** & **Speed Tests** | Run completely inside your browser. |
+| **Saved** (Past runs & Original backups) | Saved privately in your browser's `localStorage` (max 25 backups / 100 history items). |
+| **Prompt caching check** & **Local benchmarks** (under **Advanced tools**) | Run completely inside your browser. |
 | Header status badge (`GET /api/health`) | Pings the server for health and whether an AI key is configured (sends no text). |
 | Clicking **Shorten with AI** | Sends the text in the editor + optional goals to `POST /api/shorten` → configured AI provider. |
-| Clicking **Send Test Request** in **Setup & API** | Sends the chosen test case to `POST /api/compress`. |
+| Clicking **Send Test Request** in **Advanced tools → API & setup** | Sends the chosen test case to `POST /api/compress`. |
 
 ---
 
@@ -148,35 +148,38 @@ Here is a tiny slice of what the `LogSift` rule engine does to repeating server 
 
 ---
 
-## Features in Everyday Language
+## Navigation Map (4 Simple Tabs)
 
-1. **Compression Studio** — Paste text, open a local file, or pick from 7 built-in examples (server logs, JSON, code, Git diffs, RAG documents, mixed output, and short text). Compare before/after side by side, check the color-coded **Diff View**, inspect kept **Signals**, and click **Save Run** to record locally.
-2. **Vault (Saved Original Texts)** — A local backup shelf in your browser that stores the full unmodified text for runs you save (up to 25 entries in `localStorage`). Handy if a shortened result drops a detail you want to check later.
-3. **Cache Check (Keep Prompt Reuse Working)** — Paste your AI instructions to see if a changing date, timestamp, or random ID near the top would break prompt caching (which lets providers reuse repeated prompt prefixes at a discount).
-4. **Benchmarks (Speed & Size Tests)** — Re-run all 7 sample texts live in your browser to compare Safe, Balanced, and Aggressive modes, estimated tokens saved, and median run time.
-5. **How It Works & Optional Web API** — Click through the 6 processing steps and optionally test the live serverless endpoint (`/api/compress`) with sample requests (`200`, `400`, `413`).
-6. **Saved History (Local Browser Log)** — A private log inside your browser showing runs you saved, total estimated tokens saved, and a one-click JSON export.
-7. **Help & Glossary (Plain Terms & FAQ)** — Searchable everyday definitions for *token*, *context*, *cache*, *Vault*, *benchmark*, *API*, and more, plus honest FAQs.
+Headspace keeps only the views everyday users need in the main menu and tucks developer utilities inside **Advanced tools**:
+
+1. **Shorten** *(main tool)* — Paste text or pick a starter example, click **Shorten with AI** (when a provider key is configured on the server) or **Quick Local Trim** (browser-only), compare before and after, and copy. Technical samples, diff view, cost estimates, and dev snippets live inside the collapsed **Advanced details** panel.
+2. **Saved** *(combines History + Original Backups)* — Two tabs in one private browser view: **Past runs** (comparisons you saved, plus JSON export) and **Original backups** (full unmodified text with a **Load into Shorten** button).
+3. **Help** — Quick map of all 4 tabs, plain-English terms, privacy/data-flow answers, and FAQs.
+4. **Advanced tools** *(optional developer hub)* — Groups three technical utilities with plain explanations of when to use each:
+   - **Prompt caching check** — test whether changing dates/IDs near the top of reusable system instructions break provider cache discounts.
+   - **Local benchmarks** — measure the browser-only local trimmer across 7 sample technical files.
+   - **API & setup** — check live AI provider configuration, Vercel environment variables, pipeline diagram, and the optional `/api/compress` tester.
 
 ---
 
 ## Privacy & Honest Limitations
 
-### What stays in your browser vs. what uses the optional API
-- **Stays in your browser:** Editing text, compressing, token/cost estimates, **Vault** backups (`localStorage`), **Saved History** (`localStorage`), **Cache Check**, and **Benchmarks** all run inside your browser tab. No text is uploaded and no API key is needed.
-- **Touches the optional server:** Only two actions make network requests:
-  1. The header API status badge checks `GET /api/health` (sends no text).
-  2. Clicking **Send Request** inside **How It Works & Optional Web API** (or calling `POST /api/compress` from your own code) sends that request payload to the stateless Vercel serverless function.
+### What stays in your browser vs. what uses the server
+- **Stays in your browser:** Editing text, **Quick Local Trim**, **Saved** (Past runs & Original backups in `localStorage`), **Prompt caching check**, and **Local benchmarks** all run locally inside your browser tab with no uploads.
+- **Touches the server:**
+  1. The header health pill calls `GET /api/health` (sends no text).
+  2. Clicking **Shorten with AI** sends your editor text and optional goals to `POST /api/shorten` → the server's configured AI provider.
+  3. Clicking **Send Test Request** inside **Advanced tools → API & setup** sends the selected test payload to `POST /api/compress`.
 - **Zero tracking scripts:** No analytics beacons or ad trackers. (Google Fonts loads `Inter` and `JetBrains Mono`.)
 
 ### Honest limitations
-- **Does not call an LLM.** Compression is deterministic and rule-based, so it cannot summarize nuance or rewrite prose like a human or AI model.
-- **Cannot guarantee full meaning preservation.** Rules are designed to keep errors, outliers, code signatures, and `+`/`-` diff edits intact, but edge cases exist — always review critical outputs and keep originals in the Vault.
-- **Token & cost numbers are estimates.** The built-in tokenizer is a fast BPE-calibrated heuristic (typically within ~3%–8% of `tiktoken`). Prices in `src/engine/pricing.ts` are manually dated illustrative snapshots (`2026-12`), not live vendor quotes.
-- **Browser storage limit:** Vault (max 25 entries) and Saved History (max 100 entries) use `localStorage`. Very large payloads trigger oldest-first eviction with a visible warning banner.
-- **Short prose is intentionally skipped:** Compressing a short 25-word question saves almost nothing and risks changing intent, so Headspace leaves it untouched.
+- **Review every result:** Neither AI rewrites (`Shorten with AI`) nor rule-based trimming (`Quick Local Trim`) can guarantee full meaning preservation.
+- **Live AI requires a server key:** Without `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, or `GEMINI_API_KEY` set in Vercel Environment Variables, **Shorten with AI** is clearly disabled and `POST /api/shorten` returns `HTTP 503 LLM_NOT_CONFIGURED`.
+- **Token & cost numbers are estimates:** The built-in tokenizer is a fast BPE-calibrated heuristic (typically within ~3%–8% of `tiktoken`). Prices in `src/engine/pricing.ts` are manually dated illustrative snapshots (`2026-12`).
+- **Browser storage limit:** **Saved** keeps up to 25 original backups and 100 history runs in `localStorage` with oldest-first eviction warnings when storage fills up.
+- **Short prose is intentionally skipped by local mode:** **Quick Local Trim** leaves short non-repetitive prompts unchanged; use **Shorten with AI** to rewrite normal prose prompts.
 - **Text only:** Images, PDFs, and audio are not supported.
-- **Remote API cap:** `POST /api/compress` enforces a 500,000 UTF-8 byte limit (returns HTTP `413` above that).
+- **Payload caps:** `POST /api/shorten` caps input at `24,000` UTF-8 bytes; `POST /api/compress` caps input at `500,000` UTF-8 bytes.
 
 ---
 

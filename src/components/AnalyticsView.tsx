@@ -14,15 +14,19 @@ import type { SessionHistoryItem } from '../engine';
 import { Badge, ConfirmDeleteButton, StatCard } from './UiPrimitives';
 
 export function AnalyticsView({
+  embedded = false,
   history,
   onClearHistory,
   theme,
   storageWarning,
+  onBackToShorten,
 }: {
+  embedded?: boolean;
   history: SessionHistoryItem[];
   onClearHistory: () => void;
   theme: 'dark' | 'light';
   storageWarning: string | null;
+  onBackToShorten?: () => void;
 }) {
   const stats = useMemo(() => {
     const runs = history.length;
@@ -77,16 +81,19 @@ export function AnalyticsView({
     <div className="hs-fade-in flex flex-col gap-4 min-w-0">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
-          <Badge tone="accent" className="mb-2">
-            <Activity className="h-3 w-3" aria-hidden="true" /> Local-Only Telemetry
-          </Badge>
-          <h1 className="text-2xl font-bold tracking-tight text-[var(--hs-text)]">
-            History (Saved on This Device)
-          </h1>
-          <p className="mt-1 max-w-2xl text-sm text-[var(--hs-text-muted)]">
-            Tracks comparisons you save with <strong>Save Copy</strong> in Shorten Prompt. Stored
-            only in this browser (up to 100 items, never uploaded). Token and dollar figures are
-            estimates.
+          {!embedded && (
+            <>
+              <Badge tone="accent" className="mb-2">
+                <Activity className="h-3 w-3" aria-hidden="true" /> Local-Only Telemetry
+              </Badge>
+              <h1 className="text-2xl font-bold tracking-tight text-[var(--hs-text)]">
+                History (Saved on This Device)
+              </h1>
+            </>
+          )}
+          <p className="mt-1 max-w-2xl text-xs text-[var(--hs-text-muted)]">
+            Past comparisons saved with <strong>Save Copy</strong> in Shorten (stored privately in
+            this browser, up to 100 items). Token and dollar figures are estimates.
           </p>
         </div>
 
@@ -171,9 +178,20 @@ export function AnalyticsView({
           <h2 className="text-sm font-semibold text-[var(--hs-text)]">Local Run History</h2>
         </div>
         {history.length === 0 ? (
-          <div className="p-10 text-center text-xs text-[var(--hs-text-muted)]">
-            No runs saved yet. Click <strong>Save Copy</strong> in Shorten Prompt to record
-            comparisons in this browser.
+          <div className="flex flex-col items-center justify-center gap-3 p-10 text-center text-xs text-[var(--hs-text-muted)]">
+            <p>
+              No runs saved yet. Paste a prompt in <strong>Shorten</strong> and click{' '}
+              <strong>Save Copy</strong> to track your comparisons here.
+            </p>
+            {onBackToShorten && (
+              <button
+                type="button"
+                onClick={onBackToShorten}
+                className="hs-btn-primary px-3.5 py-2 text-xs font-semibold"
+              >
+                Go to Shorten
+              </button>
+            )}
           </div>
         ) : (
           <div className="hs-scroller overflow-x-auto">

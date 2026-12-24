@@ -40,7 +40,7 @@ export const GLOSSARY_ENTRIES: GlossaryEntry[] = [
     category: 'Core',
     definition:
       'Headspace’s local backup shelf in your browser’s localStorage. When you save a run, the full unmodified original text is kept here under a short ID (like hs_a94c2e110b) so you can inspect or restore it if a shortened summary drops something important.',
-    example: 'Click a Local Vault link in Studio or open Vault (Originals) to view the full original.',
+    example: 'Open Saved → Original backups to view, copy, or reload your full original text.',
   },
   {
     term: 'Cache (Prompt / KV-Cache)',
@@ -54,7 +54,7 @@ export const GLOSSARY_ENTRIES: GlossaryEntry[] = [
     category: 'Cost & Latency',
     definition:
       'A repeatable test that runs the compressor across built-in sample texts and measures how much text is removed and how long it takes in your browser (using 2 warm-up runs plus the median of 9 timed runs).',
-    example: 'Open Benchmarks to compare Safe, Balanced, and Aggressive modes side by side.',
+    example: 'Open Advanced tools → Local benchmarks to compare Safe, Balanced, and Aggressive modes.',
   },
   {
     term: 'API (Web API)',
@@ -164,7 +164,7 @@ export const FAQ_ENTRIES: FaqEntry[] = [
   {
     category: 'General',
     q: 'Does Headspace call a real AI model (LLM)?',
-    a: 'Yes — optionally! In Shorten Prompt, clicking "Shorten with AI" calls the server-side /api/shorten endpoint using whichever provider key (OpenAI, Anthropic, or Gemini) the site owner configured in Vercel Environment Variables. If no key is configured, the app says so clearly and never fakes a result. "Quick Local Trim" stays 100% in your browser using rule-based code and never sends your text anywhere.',
+    a: 'Yes — optionally! In Shorten, clicking "Shorten with AI" calls the server-side /api/shorten endpoint using whichever provider key (OpenAI, Anthropic, or Gemini) the site owner configured in Vercel Environment Variables. If no key is configured, the app says so clearly and never fakes a result. "Quick Local Trim" stays 100% in your browser using rule-based code and never sends your text anywhere.',
   },
   {
     category: 'General',
@@ -174,7 +174,7 @@ export const FAQ_ENTRIES: FaqEntry[] = [
   {
     category: 'General',
     q: 'Does Headspace send my text or API keys to any external server?',
-    a: 'Only if you explicitly click "Shorten with AI" (which sends the text in the editor and optional goals to /api/shorten and the server’s configured AI provider) or use the optional API Tester in Setup & API. "Quick Local Trim", Saved Originals, Prompt Reuse checks, Speed Tests, and History run completely inside your browser. API keys live strictly on the server and are never exposed in client code or browser storage.',
+    a: 'Only if you explicitly click "Shorten with AI" (which sends the text in the editor and optional goals to /api/shorten and the server’s configured AI provider) or use the optional API Tester in Advanced tools → API & setup. "Quick Local Trim", Saved (Past runs & Original backups), Prompt caching check, and Local benchmarks run completely inside your browser. API keys live strictly on the server and are never exposed in client code or browser storage.',
   },
   {
     category: 'Safety & Accuracy',

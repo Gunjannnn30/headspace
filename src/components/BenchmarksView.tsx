@@ -28,10 +28,12 @@ const WARMUP_RUNS = 2;
 const ITERATIONS = 9;
 
 export function BenchmarksView({
+  embedded = false,
   modelId,
   onModelChange,
   theme,
 }: {
+  embedded?: boolean;
   modelId: string;
   onModelChange: (id: string) => void;
   theme: 'dark' | 'light';
@@ -116,16 +118,20 @@ export function BenchmarksView({
     <div className="hs-fade-in flex flex-col gap-4 min-w-0">
       <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
         <div className="min-w-0">
-          <Badge tone="accent" className="mb-2">
-            <BarChart3 className="h-3 w-3" aria-hidden="true" /> Executed Locally · Warm Median
-          </Badge>
-          <h1 className="text-2xl font-bold tracking-tight text-[var(--hs-text)]">
-            Speed Tests (Local Samples)
-          </h1>
-          <p className="mt-1 max-w-2xl text-sm text-[var(--hs-text-muted)]">
-            Runs the browser-only local trimmer across 7 technical sample texts to measure size
-            reduction and speed ({WARMUP_RUNS} warm-up passes + median of {ITERATIONS} runs). All
-            token and cost figures are estimates; no AI model is called here.
+          {!embedded && (
+            <>
+              <Badge tone="accent" className="mb-2">
+                <BarChart3 className="h-3 w-3" aria-hidden="true" /> Executed Locally · Warm Median
+              </Badge>
+              <h1 className="text-2xl font-bold tracking-tight text-[var(--hs-text)]">
+                Speed Tests (Local Samples)
+              </h1>
+            </>
+          )}
+          <p className="mt-1 max-w-2xl text-xs text-[var(--hs-text-muted)]">
+            Pick a mode and click <strong>Re-run</strong> to measure how tightly the browser-only
+            trimmer shrinks 7 technical sample files ({WARMUP_RUNS} warm-up passes + median of{' '}
+            {ITERATIONS} runs). No AI model is called here.
           </p>
         </div>
 

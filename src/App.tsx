@@ -1,19 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Activity,
-  BarChart3,
   BookOpen,
-  Database,
+  FolderClock,
   Github,
   Menu,
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
   Search,
-  ShieldCheck,
   Sparkles,
   Sun,
-  Workflow,
+  Wrench,
   X,
 } from 'lucide-react';
 import { compress, PRESET_SCENARIOS } from './engine';
@@ -29,11 +26,10 @@ import type { PromptStarter } from './data/promptStarters';
 import { useApiHealth } from './hooks/useApiHealth';
 import { saveListWithQuota } from './utils/storage';
 import { StudioView } from './components/StudioView';
-import { VaultView } from './components/VaultView';
-import { CacheAlignerView } from './components/CacheAlignerView';
-import { BenchmarksView } from './components/BenchmarksView';
-import { ArchitectureView } from './components/ArchitectureView';
-import { AnalyticsView } from './components/AnalyticsView';
+import { SavedView } from './components/SavedView';
+import type { SavedTab } from './components/SavedView';
+import { AdvancedToolsView } from './components/AdvancedToolsView';
+import type { AdvancedToolTab } from './components/AdvancedToolsView';
 import { DocsView } from './components/DocsView';
 import { CommandPalette } from './components/CommandPalette';
 import type { NavId } from './components/CommandPalette';
@@ -52,13 +48,10 @@ const NAV_ITEMS: Array<{
   hint: string;
   key: string;
 }> = [
-  { id: 'studio', label: 'Shorten Prompt', icon: Sparkles, hint: 'AI or local trim', key: '1' },
-  { id: 'vault', label: 'Saved Originals', icon: Database, hint: 'Local backups', key: '2' },
-  { id: 'cache', label: 'Prompt Reuse', icon: ShieldCheck, hint: 'Check changing text', key: '3' },
-  { id: 'benchmarks', label: 'Speed Tests', icon: BarChart3, hint: 'Compare sample sizes', key: '4' },
-  { id: 'architecture', label: 'Setup & API', icon: Workflow, hint: 'AI key & web API', key: '5' },
-  { id: 'analytics', label: 'History', icon: Activity, hint: 'Saved runs on device', key: '6' },
-  { id: 'docs', label: 'Help & Terms', icon: BookOpen, hint: 'Plain words & FAQ', key: '7' },
+  { id: 'shorten', label: 'Shorten', icon: Sparkles, hint: 'Main prompt tool', key: '1' },
+  { id: 'saved', label: 'Saved', icon: FolderClock, hint: 'Runs & backups', key: '2' },
+  { id: 'help', label: 'Help', icon: BookOpen, hint: 'Guide & FAQ', key: '3' },
+  { id: 'advanced', label: 'Advanced tools', icon: Wrench, hint: 'Optional dev tools', key: '4' },
 ];
 
 function loadJson<T>(key: string, fallback: T): T {
@@ -74,7 +67,9 @@ export default function App() {
   const defaultStarter = PROMPT_STARTERS[0];
   const defaultPreset = PRESET_SCENARIOS[0];
   const apiHealth = useApiHealth();
-  const [nav, setNav] = useState<NavId>('studio');
+  const [nav, setNav] = useState<NavId>('shorten');
+  const [savedTab, setSavedTab] = useState<SavedTab>('history');
+  const [advancedTool, setAdvancedTool] = useState<AdvancedToolTab>('cache');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -303,8 +298,28 @@ export default function App() {
   const handleOpenVault = (refId: string) => {
     const savedId = upsertVaultEntry() ?? refId;
     setSelectedVaultRef(savedId);
-    setNav('vault');
+    setSavedTab('originals');
+    setNav('saved');
   };
+
+  const handleLoadOriginal = (text: string, label?: string) => {
+    setActivePresetId('custom');
+    setInput(text);
+    setGoals('');
+    setForceKind('auto');
+    setNav('shorten');
+    showToast(`Loaded "${label ?? 'saved original'}" into Shorten`);
+  };
+
+  const handleNavigate = useCallback((id: NavId, sub?: string) => {
+    if (id === 'saved' && (sub === 'history' || sub === 'originals')) {
+      setSavedTab(sub);
+    }
+    if (id === 'advanced' && (sub === 'cache' || sub === 'benchmarks' || sub === 'api')) {
+      setAdvancedTool(sub);
+    }
+    setNav(id);
+  }, []);
 
   const toggleTheme = useCallback(() => {
     setTheme((t) => {
@@ -430,9 +445,9 @@ export default function App() {
                         {item.hint}
                       </div>
                     </div>
-                    {item.id === 'vault' && vaultEntries.length > 0 ? (
+                    {item.id === 'saved' && history.length + vaultEntries.length > 0 ? (
                       <span className="rounded-full bg-[var(--hs-surface-elevated)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--hs-cyan)]">
-                        {vaultEntries.length}
+                        {history.length + vaultEntries.length}
                       </span>
                     ) : (
                       <span className="hs-kbd opacity-75">{item.key}</span>
@@ -499,7 +514,7 @@ export default function App() {
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
-            <nav className="flex flex-col gap-1" aria-label="Mobile navigation">
+            <nav className="flex flex-col gap-1.5" aria-label="Mobile navigation">
               {NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
                 const active = nav === item.id;
@@ -512,14 +527,19 @@ export default function App() {
                       setNav(item.id);
                       setMobileMenuOpen(false);
                     }}
-                    className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-left text-xs font-semibold ${
+                    className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-left ${
                       active
                         ? 'bg-[var(--hs-accent-soft)] text-[var(--hs-accent)] border border-[var(--hs-accent-border)]'
                         : 'border border-transparent text-[var(--hs-text-muted)] hover:bg-[var(--hs-surface-hover)]'
                     }`}
                   >
-                    <Icon className="h-4 w-4" aria-hidden="true" />
-                    {item.label}
+                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs font-semibold">{item.label}</div>
+                      <div className={`text-[10.5px] ${active ? 'text-[var(--hs-accent)]/80' : 'text-[var(--hs-text-dim)]'}`}>
+                        {item.hint}
+                      </div>
+                    </div>
                   </button>
                 );
               })}
@@ -614,7 +634,7 @@ export default function App() {
           tabIndex={-1}
           className="mx-auto w-full max-w-[1520px] min-w-0 flex-1 px-3.5 py-4 sm:px-6 focus:outline-none"
         >
-          {nav === 'studio' && (
+          {nav === 'shorten' && (
             <StudioView
               input={input}
               onInputChange={(val) => {
@@ -643,54 +663,61 @@ export default function App() {
               apiHealth={apiHealth}
               onSaveRun={handleSaveRun}
               onOpenVault={handleOpenVault}
-              onOpenCacheAligner={() => setNav('cache')}
-              onOpenSetupGuide={() => setNav('architecture')}
+              onOpenCacheAligner={() => {
+                setAdvancedTool('cache');
+                setNav('advanced');
+              }}
+              onOpenSetupGuide={() => {
+                setAdvancedTool('api');
+                setNav('advanced');
+              }}
               onToast={showToast}
             />
           )}
 
-          {nav === 'vault' && (
-            <VaultView
-              entries={vaultEntries}
-              selectedRefId={selectedVaultRef}
-              onSelectRefId={setSelectedVaultRef}
-              storageBytes={vaultStorageStatus.bytesUsed}
-              storageWarning={vaultStorageStatus.warning}
-              onDeleteEntry={(id) => {
-                setVaultEntries((prev) => prev.filter((e) => e.refId !== id));
-                showToast(`Removed ${id} from local Vault`);
-              }}
-              onClearAll={() => {
-                setVaultEntries([]);
-                setSelectedVaultRef(null);
-                showToast('Purged local Vault from browser storage');
-              }}
-            />
-          )}
-
-          {nav === 'cache' && (
-            <CacheAlignerView modelId={modelId} onModelChange={setModelId} />
-          )}
-
-          {nav === 'benchmarks' && (
-            <BenchmarksView modelId={modelId} onModelChange={setModelId} theme={theme} />
-          )}
-
-          {nav === 'architecture' && <ArchitectureView apiHealth={apiHealth} />}
-
-          {nav === 'analytics' && (
-            <AnalyticsView
+          {nav === 'saved' && (
+            <SavedView
+              activeTab={savedTab}
+              onTabChange={setSavedTab}
               history={history}
-              theme={theme}
-              storageWarning={historyStorageWarning}
+              historyStorageWarning={historyStorageWarning}
               onClearHistory={() => {
                 setHistory([]);
-                showToast('Cleared local analytics ledger');
+                showToast('Cleared saved history on this device');
               }}
+              vaultEntries={vaultEntries}
+              selectedRefId={selectedVaultRef}
+              onSelectRefId={setSelectedVaultRef}
+              vaultStorageBytes={vaultStorageStatus.bytesUsed}
+              vaultStorageWarning={vaultStorageStatus.warning}
+              onDeleteEntry={(id) => {
+                setVaultEntries((prev) => prev.filter((e) => e.refId !== id));
+                showToast(`Removed backup ${id}`);
+              }}
+              onClearAllVault={() => {
+                setVaultEntries([]);
+                setSelectedVaultRef(null);
+                showToast('Cleared original backups from this browser');
+              }}
+              theme={theme}
+              onLoadOriginal={handleLoadOriginal}
+              onBackToShorten={() => setNav('shorten')}
             />
           )}
 
-          {nav === 'docs' && <DocsView />}
+          {nav === 'help' && <DocsView onBackToShorten={() => setNav('shorten')} />}
+
+          {nav === 'advanced' && (
+            <AdvancedToolsView
+              activeTool={advancedTool}
+              onToolChange={setAdvancedTool}
+              modelId={modelId}
+              onModelChange={setModelId}
+              theme={theme}
+              apiHealth={apiHealth}
+              onBackToShorten={() => setNav('shorten')}
+            />
+          )}
         </main>
 
         <footer className="border-t border-[var(--hs-border)] px-4 py-3.5 text-center text-[11px] text-[var(--hs-text-dim)]">
@@ -710,7 +737,7 @@ export default function App() {
       <CommandPalette
         open={paletteOpen}
         onClose={() => setPaletteOpen(false)}
-        onNavigate={setNav}
+        onNavigate={handleNavigate}
         onSelectPreset={handleSelectPreset}
         onModeChange={setMode}
         onToggleTheme={toggleTheme}

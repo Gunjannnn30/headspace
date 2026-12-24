@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
-import { BookOpen, ChevronDown, HelpCircle, Search } from 'lucide-react';
+import { ArrowLeft, BookOpen, ChevronDown, HelpCircle, Search } from 'lucide-react';
 import { FAQ_ENTRIES, GLOSSARY_ENTRIES } from '../data/knowledge';
 import { Badge } from './UiPrimitives';
 
-export function DocsView() {
+export function DocsView({ onBackToShorten }: { onBackToShorten?: () => void }) {
   const [search, setSearch] = useState('');
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
@@ -33,17 +33,56 @@ export function DocsView() {
 
   return (
     <div className="hs-fade-in flex flex-col gap-6 min-w-0">
-      <div>
-        <Badge tone="cyan" className="mb-2">
-          <BookOpen className="h-3 w-3" aria-hidden="true" /> Plain Terms &amp; Common Questions
-        </Badge>
-        <h1 className="text-2xl font-bold tracking-tight text-[var(--hs-text)]">
-          Help &amp; Plain Terms
-        </h1>
-        <p className="mt-1 max-w-2xl text-sm text-[var(--hs-text-muted)]">
-          Simple definitions for words you might see here (token, prompt cache, API, backup), plus
-          straightforward answers about AI mode vs. local mode and privacy.
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <Badge tone="cyan" className="mb-2">
+            <BookOpen className="h-3 w-3" aria-hidden="true" /> Plain Terms &amp; Common Questions
+          </Badge>
+          <h1 className="text-2xl font-bold tracking-tight text-[var(--hs-text)]">
+            Help
+          </h1>
+          <p className="mt-1 max-w-2xl text-sm text-[var(--hs-text-muted)]">
+            Quick overview of what each tab does, plain-English terms (token, prompt cache, API,
+            backup), and straightforward answers about AI mode vs. local mode.
+          </p>
+        </div>
+        {onBackToShorten && (
+          <button
+            type="button"
+            onClick={onBackToShorten}
+            className="hs-btn-ghost inline-flex shrink-0 items-center gap-1.5 self-start px-3 py-2 text-xs font-medium sm:self-auto"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" /> Back to Shorten
+          </button>
+        )}
+      </div>
+
+      {/* Simple 4-tab map for newcomers */}
+      <div className="hs-card-flat grid gap-2.5 p-4 sm:grid-cols-2 lg:grid-cols-4 text-xs">
+        <div>
+          <div className="font-semibold text-[var(--hs-accent)]">1. Shorten</div>
+          <p className="mt-0.5 text-[var(--hs-text-muted)]">
+            The main screen. Paste text, ask AI to tighten it or use local trimming, and copy.
+          </p>
+        </div>
+        <div>
+          <div className="font-semibold text-[var(--hs-text)]">2. Saved</div>
+          <p className="mt-0.5 text-[var(--hs-text-muted)]">
+            Past comparisons and full original backups kept privately in your browser.
+          </p>
+        </div>
+        <div>
+          <div className="font-semibold text-[var(--hs-text)]">3. Help</div>
+          <p className="mt-0.5 text-[var(--hs-text-muted)]">
+            You are here — plain definitions, privacy answers, and frequently asked questions.
+          </p>
+        </div>
+        <div>
+          <div className="font-semibold text-[var(--hs-text)]">4. Advanced tools</div>
+          <p className="mt-0.5 text-[var(--hs-text-muted)]">
+            Optional developer utilities: prompt caching check, local benchmarks, and API setup.
+          </p>
+        </div>
       </div>
 
       <div className="relative">

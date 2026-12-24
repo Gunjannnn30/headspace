@@ -16,18 +16,11 @@ import {
 import { PRESET_SCENARIOS } from '../engine';
 import type { CompressionMode, PresetScenario } from '../engine';
 
-export type NavId =
-  | 'studio'
-  | 'vault'
-  | 'cache'
-  | 'benchmarks'
-  | 'architecture'
-  | 'analytics'
-  | 'docs';
+export type NavId = 'shorten' | 'saved' | 'help' | 'advanced';
 
 interface PaletteAction {
   id: string;
-  group: 'Navigation' | 'Presets' | 'Mode' | 'Appearance';
+  group: 'Navigation' | 'Advanced' | 'Presets' | 'Mode' | 'Appearance';
   label: string;
   hint: string;
   icon: typeof Sparkles;
@@ -45,7 +38,7 @@ export function CommandPalette({
 }: {
   open: boolean;
   onClose: () => void;
-  onNavigate: (id: NavId) => void;
+  onNavigate: (id: NavId, sub?: string) => void;
   onSelectPreset: (preset: PresetScenario) => void;
   onModeChange: (mode: CompressionMode) => void;
   onToggleTheme: () => void;
@@ -59,13 +52,13 @@ export function CommandPalette({
 
   const actions = useMemo<PaletteAction[]>(() => {
     const navActions: PaletteAction[] = [
-      { id: 'nav-studio', group: 'Navigation', label: 'Shorten Prompt (AI or local trim)', hint: '1', icon: Sparkles, run: () => onNavigate('studio') },
-      { id: 'nav-vault', group: 'Navigation', label: 'Saved Originals (Local backups)', hint: '2', icon: Database, run: () => onNavigate('vault') },
-      { id: 'nav-cache', group: 'Navigation', label: 'Prompt Reuse (Check changing text)', hint: '3', icon: ShieldCheck, run: () => onNavigate('cache') },
-      { id: 'nav-bench', group: 'Navigation', label: 'Speed Tests (Local samples)', hint: '4', icon: BarChart3, run: () => onNavigate('benchmarks') },
-      { id: 'nav-arch', group: 'Navigation', label: 'Setup & API (AI key & web API)', hint: '5', icon: Workflow, run: () => onNavigate('architecture') },
-      { id: 'nav-analytics', group: 'Navigation', label: 'History (Saved runs on device)', hint: '6', icon: Activity, run: () => onNavigate('analytics') },
-      { id: 'nav-docs', group: 'Navigation', label: 'Help & Terms (Plain words & FAQ)', hint: '7', icon: BookOpen, run: () => onNavigate('docs') },
+      { id: 'nav-shorten', group: 'Navigation', label: 'Shorten (Main prompt tool)', hint: '1', icon: Sparkles, run: () => onNavigate('shorten') },
+      { id: 'nav-saved', group: 'Navigation', label: 'Saved — Past runs', hint: '2', icon: Activity, run: () => onNavigate('saved', 'history') },
+      { id: 'nav-backups', group: 'Navigation', label: 'Saved — Original backups', hint: '2', icon: Database, run: () => onNavigate('saved', 'originals') },
+      { id: 'nav-help', group: 'Navigation', label: 'Help (Guide & FAQ)', hint: '3', icon: BookOpen, run: () => onNavigate('help') },
+      { id: 'nav-adv-cache', group: 'Advanced', label: 'Advanced tools — Prompt caching check', hint: '4', icon: ShieldCheck, run: () => onNavigate('advanced', 'cache') },
+      { id: 'nav-adv-bench', group: 'Advanced', label: 'Advanced tools — Local benchmarks', hint: '4', icon: BarChart3, run: () => onNavigate('advanced', 'benchmarks') },
+      { id: 'nav-adv-api', group: 'Advanced', label: 'Advanced tools — API & setup', hint: '4', icon: Workflow, run: () => onNavigate('advanced', 'api') },
     ];
 
     const presetActions: PaletteAction[] = PRESET_SCENARIOS.map((preset) => ({
@@ -76,19 +69,19 @@ export function CommandPalette({
       icon: Zap,
       run: () => {
         onSelectPreset(preset);
-        onNavigate('studio');
+        onNavigate('shorten');
       },
     }));
 
     const modeActions: PaletteAction[] = (['safe', 'balanced', 'aggressive'] as CompressionMode[]).map((m) => ({
       id: `mode-${m}`,
       group: 'Mode',
-      label: `Switch mode to ${m}`,
-      hint: 'Studio',
+      label: `Switch local trim strength to ${m}`,
+      hint: 'Shorten',
       icon: Sparkles,
       run: () => {
         onModeChange(m);
-        onNavigate('studio');
+        onNavigate('shorten');
       },
     }));
 

@@ -44,9 +44,11 @@ function makeRandomId(): string {
 }
 
 export function CacheAlignerView({
+  embedded = false,
   modelId,
   onModelChange,
 }: {
+  embedded?: boolean;
   modelId: string;
   onModelChange: (id: string) => void;
 }) {
@@ -69,24 +71,27 @@ export function CacheAlignerView({
     <div className="hs-fade-in flex flex-col gap-4 min-w-0">
       <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
         <div className="min-w-0">
-          <Badge tone={report.isStable ? 'accent' : 'amber'} className="mb-2">
-            {report.isStable ? (
-              <>
-                <ShieldCheck className="h-3 w-3" aria-hidden="true" /> Prefix Stable
-              </>
-            ) : (
-              <>
-                <AlertTriangle className="h-3 w-3" aria-hidden="true" /> Cache Bust Detected
-              </>
-            )}
-          </Badge>
-          <h1 className="text-2xl font-bold tracking-tight text-[var(--hs-text)]">
-            Prompt Reuse Check
-          </h1>
-          <p className="mt-1 max-w-2xl text-sm text-[var(--hs-text-muted)]">
-            AI providers save you money when the start of your instructions stays identical across
-            requests (called a <strong>prompt cache</strong>). Adding today’s date or a random ID at
-            the top breaks reuse. Paste instructions here to check locally.
+          {!embedded && (
+            <>
+              <Badge tone={report.isStable ? 'accent' : 'amber'} className="mb-2">
+                {report.isStable ? (
+                  <>
+                    <ShieldCheck className="h-3 w-3" aria-hidden="true" /> Prefix Stable
+                  </>
+                ) : (
+                  <>
+                    <AlertTriangle className="h-3 w-3" aria-hidden="true" /> Cache Bust Detected
+                  </>
+                )}
+              </Badge>
+              <h1 className="text-2xl font-bold tracking-tight text-[var(--hs-text)]">
+                Prompt Reuse Check
+              </h1>
+            </>
+          )}
+          <p className="mt-1 max-w-2xl text-xs text-[var(--hs-text-muted)]">
+            Try editing the sample system prompt below or clicking <strong>Add Changing ID</strong>{' '}
+            to see how a date or ID at the top breaks provider prompt caching. Runs locally.
           </p>
         </div>
 

@@ -153,7 +153,8 @@ export function StudioView({
   const inputBytes = useMemo(() => utf8ByteLength(input), [input]);
   const exceedsLlmLimit = inputBytes > LLM_BYTE_LIMIT;
   const exceedsLocalApiLimit = inputBytes > LOCAL_API_BYTE_LIMIT;
-  const inputTokensEst = result.tokensBefore;
+  const inputTokensEst =
+    resultOrigin === 'llm' && llmResult ? llmResult.tokensBefore : result.tokensBefore;
   const model = getModelPricing(modelId);
 
   const llmConfigured = apiHealth.status === 'online' && apiHealth.llm?.configured === true;
@@ -361,7 +362,7 @@ export function StudioView({
       onSaveRun();
     }
     setSavedToast(true);
-    onToast('Saved locally to History & Saved Originals');
+    onToast('Saved privately to Saved (Past runs & Original backups)');
     setTimeout(() => setSavedToast(false), 1600);
   };
 
