@@ -1,17 +1,20 @@
 import { useState } from 'react';
 import {
+  AlertTriangle,
   ArrowRight,
   Cpu,
   Database,
   GitBranch,
   Loader2,
   Play,
+  RefreshCw,
   Send,
   Shield,
   Sparkles,
   Workflow,
 } from 'lucide-react';
 import { PRESET_SCENARIOS } from '../engine';
+import type { ApiHealthState } from '../hooks/useApiHealth';
 import { Badge, CopyButton } from './UiPrimitives';
 
 const PIPELINE_STAGES = [
@@ -71,11 +74,15 @@ const PIPELINE_STAGES = [
   },
 ];
 
-export function ArchitectureView() {
+type ApiTestCase = 'sre' | 'empty' | 'oversized';
+
+export function ArchitectureView({ apiHealth }: { apiHealth: ApiHealthState }) {
   const [selectedStage, setSelectedStage] = useState(PIPELINE_STAGES[3].id);
+  const [testCase, setTestCase] = useState<ApiTestCase>('sre');
   const [apiTesting, setApiTesting] = useState(false);
   const [apiResponse, setApiResponse] = useState<string>('');
   const [apiStatus, setApiStatus] = useState<number | null>(null);
+  const [apiError, setApiError] = useState<string | null>(null);
 
   const stage = PIPELINE_STAGES.find((s) => s.id === selectedStage) ?? PIPELINE_STAGES[0];
 
@@ -83,59 +90,90 @@ export function ArchitectureView() {
     setApiTesting(true);
     setApiResponse('');
     setApiStatus(null);
+    setApiError(null);
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 8000);
+
     try {
-      const sample = PRESET_SCENARIOS[0];
+      const payload =
+        testCase === 'empty'
+          ? { input: '', mode: 'balanced' }
+          : testCase === 'oversized'
+            ? { input: 'x'.repeat(500_050), mode: 'balanced' }
+            : {
+                input: PRESET_SCENARIOS[0].payload,
+                mode: 'balanced',
+                modelId: 'gpt-4o',
+                outputShaper: true,
+              };
+
       const res = await fetch('/api/compress', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          input: sample.payload,
-          mode: 'balanced',
-          modelId: 'gpt-4o',
-          outputShaper: true,
-        }),
+        body: JSON.stringify(payload),
+        signal: controller.signal,
       });
+
       setApiStatus(res.status);
+      const contentType = res.headers.get('content-type') ?? '';
       const text = await res.text();
-      try {
-        setApiResponse(JSON.stringify(JSON.parse(text), null, 2));
-      } catch {
-        setApiResponse(
-          'Local Vite dev server does not run /api/*. Deploy to Vercel or run `vercel dev` to hit the live serverless function.\n\nPreview response:\n' +
-            text.slice(0, 260)
+      if (!contentType.includes('application/json')) {
+        setApiError(
+          'Received non-JSON response. Local Vite dev server does not serve /api/* serverless functions — deploy to Vercel or run `vercel dev`.'
         );
+        setApiResponse(text.slice(0, 260));
+        return;
       }
+
+      const parsed = JSON.parse(text);
+      if (!res.ok) {
+        setApiError(`Server returned HTTP ${res.status} (expected for validation/limit tests).`);
+      }
+      setApiResponse(JSON.stringify(parsed, null, 2));
     } catch (err) {
-      setApiResponse(`Request failed: ${err instanceof Error ? err.message : String(err)}`);
+      const isTimeout = err instanceof DOMException && err.name === 'AbortError';
+      setApiError(
+        isTimeout
+          ? 'Request timed out after 8s.'
+          : `Request failed: ${err instanceof Error ? err.message : String(err)}`
+      );
     } finally {
+      window.clearTimeout(timer);
       setApiTesting(false);
     }
   };
 
   return (
-    <div className="hs-fade-in flex flex-col gap-5">
+    <div className="hs-fade-in flex flex-col gap-5 min-w-0">
       <div>
         <Badge tone="cyan" className="mb-2">
-          <Workflow className="h-3 w-3" /> System Design & Live Serverless API
+          <Workflow className="h-3 w-3" aria-hidden="true" /> System Design &amp; Remote API
         </Badge>
         <h1 className="text-2xl font-bold tracking-tight text-[var(--hs-text)]">
-          Architecture & Compression Pipeline
+          Architecture &amp; Compression Pipeline
         </h1>
         <p className="mt-1 max-w-2xl text-sm text-[var(--hs-text-muted)]">
-          One shared zero-dependency TypeScript core powers the browser studio, unit tests, and
-          serverless API endpoint. Click any stage below to inspect its contract and invariants.
+          One shared zero-dependency TypeScript core powers the local browser studio, unit tests,
+          and optional Vercel Serverless API endpoint.
         </p>
       </div>
 
       {/* Interactive Flow Strip */}
-      <div className="hs-card p-5">
-        <div className="mb-4 flex flex-wrap items-center gap-2">
+      <div className="hs-card p-4 sm:p-5 min-w-0">
+        <div
+          className="mb-4 flex flex-wrap items-center gap-2"
+          role="tablist"
+          aria-label="Pipeline stages"
+        >
           {PIPELINE_STAGES.map((st, idx) => (
             <div key={st.id} className="flex items-center gap-2">
               <button
                 type="button"
+                role="tab"
+                aria-selected={selectedStage === st.id}
                 onClick={() => setSelectedStage(st.id)}
-                className={`rounded-xl border px-3.5 py-2 text-left text-xs font-semibold transition-colors ${
+                className={`rounded-xl border px-3 py-2 text-left text-xs font-semibold transition-colors ${
                   selectedStage === st.id
                     ? 'border-[var(--hs-accent)] bg-[var(--hs-accent-soft)] text-[var(--hs-accent)]'
                     : 'border-[var(--hs-border)] bg-[var(--hs-surface-elevated)] text-[var(--hs-text-muted)] hover:text-[var(--hs-text)]'
@@ -144,14 +182,17 @@ export function ArchitectureView() {
                 {st.title}
               </button>
               {idx < PIPELINE_STAGES.length - 1 && (
-                <ArrowRight className="hidden h-3.5 w-3.5 text-[var(--hs-text-dim)] sm:block" />
+                <ArrowRight
+                  className="hidden h-3.5 w-3.5 text-[var(--hs-text-dim)] sm:block"
+                  aria-hidden="true"
+                />
               )}
             </div>
           ))}
         </div>
 
         <div className="hs-panel grid gap-4 p-4 md:grid-cols-3">
-          <div className="md:col-span-2">
+          <div className="md:col-span-2 min-w-0">
             <div className="mb-1 flex flex-wrap items-center gap-2">
               <h2 className="text-base font-bold text-[var(--hs-text)]">{stage.title}</h2>
               <Badge tone="cyan">{stage.complexity}</Badge>
@@ -161,7 +202,7 @@ export function ArchitectureView() {
               <strong>Preservation Invariant:</strong> {stage.invariant}
             </div>
           </div>
-          <div className="flex flex-col justify-between gap-2 rounded-lg border border-[var(--hs-border)] bg-[var(--hs-code-bg)] p-3">
+          <div className="flex flex-col justify-between gap-2 rounded-lg border border-[var(--hs-border)] bg-[var(--hs-code-bg)] p-3 min-w-0">
             <div>
               <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--hs-text-dim)]">
                 Source Module(s)
@@ -171,8 +212,8 @@ export function ArchitectureView() {
               </code>
             </div>
             <div className="flex items-center gap-2 text-[11px] text-[var(--hs-text-muted)]">
-              <Shield className="h-3.5 w-3.5 text-[var(--hs-accent)]" />
-              100% deterministic & isomorphic
+              <Shield className="h-3.5 w-3.5 shrink-0 text-[var(--hs-accent)]" aria-hidden="true" />
+              Deterministic &amp; isomorphic
             </div>
           </div>
         </div>
@@ -185,41 +226,41 @@ export function ArchitectureView() {
             name: 'ArrayForge',
             kind: 'JSON Arrays & Objects',
             desc: 'Extracts shared constant keys, computes mean/std/IQR numeric fences, and preserves first/last boundaries, errors, and statistical outliers.',
-            icon: <Database className="h-4 w-4 text-[var(--hs-accent)]" />,
+            icon: <Database className="h-4 w-4 text-[var(--hs-accent)]" aria-hidden="true" />,
           },
           {
             name: 'LogSift',
             kind: 'Logs & JSONL Streams',
-            desc: 'Normalizes repeating INFO/DEBUG templates with exact counts & time spans while keeping WARN/ERROR/FATAL lines and stack traces verbatim.',
-            icon: <Cpu className="h-4 w-4 text-[var(--hs-rose)]" />,
+            desc: 'Normalizes repeating INFO/DEBUG templates with exact counts & true chronological min → max windows while keeping WARN/ERROR/FATAL lines verbatim.',
+            icon: <Cpu className="h-4 w-4 text-[var(--hs-rose)]" aria-hidden="true" />,
           },
           {
             name: 'SyntaxFold',
             kind: 'TS / JS / Python / Go / Rust',
             desc: 'Preserves imports, exports, interfaces, type aliases, signatures, and throw/catch lines while folding verbose method bodies.',
-            icon: <GitBranch className="h-4 w-4 text-[var(--hs-cyan)]" />,
+            icon: <GitBranch className="h-4 w-4 text-[var(--hs-cyan)]" aria-hidden="true" />,
           },
           {
             name: 'PatchTrim',
             kind: 'Unified Git Diffs',
             desc: 'Retains file headers, hunk ranges, and every +/- edit verbatim while collapsing long unchanged context runs.',
-            icon: <Workflow className="h-4 w-4 text-[var(--hs-amber)]" />,
+            icon: <Workflow className="h-4 w-4 text-[var(--hs-amber)]" aria-hidden="true" />,
           },
           {
             name: 'ChunkDedup',
             kind: 'RAG & Search Results',
-            desc: 'Hybrid word + bigram Jaccard similarity clustering collapses overlapping retrieved passages without losing unique facts.',
-            icon: <Sparkles className="h-4 w-4 text-[var(--hs-accent)]" />,
+            desc: 'Hybrid unigram + bigram Jaccard similarity clustering collapses overlapping retrieved passages without losing unique facts.',
+            icon: <Sparkles className="h-4 w-4 text-[var(--hs-accent)]" aria-hidden="true" />,
           },
           {
             name: 'ProseDistill',
             kind: 'Long Natural Language',
             desc: 'Applies a strict word-count safety floor so short prompts stay byte-identical; trims filler phrases and duplicates on long text.',
-            icon: <Shield className="h-4 w-4 text-[var(--hs-cyan)]" />,
+            icon: <Shield className="h-4 w-4 text-[var(--hs-cyan)]" aria-hidden="true" />,
           },
         ].map((eng) => (
           <div key={eng.name} className="hs-card-flat flex flex-col gap-2 p-4">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 font-semibold text-[var(--hs-text)]">
                 {eng.icon}
                 <span>{eng.name}</span>
@@ -231,47 +272,107 @@ export function ArchitectureView() {
         ))}
       </div>
 
-      {/* Live Serverless Endpoint Tester */}
-      <div className="hs-card flex flex-col gap-3 p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="flex items-center gap-2 text-sm font-semibold text-[var(--hs-text)]">
-              <Send className="h-4 w-4 text-[var(--hs-accent)]" />
-              Live Serverless Endpoint Tester
-            </h2>
-            <p className="text-xs text-[var(--hs-text-muted)]">
-              Send a real <code className="font-mono">POST /api/compress</code> request using the
-              SRE Incident Logs sample payload.
+      {/* Remote Serverless Endpoint Health & Tester */}
+      <div className="hs-card flex flex-col gap-3 p-4 sm:p-5 min-w-0">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="flex items-center gap-2 text-sm font-semibold text-[var(--hs-text)]">
+                <Send className="h-4 w-4 text-[var(--hs-accent)]" aria-hidden="true" />
+                Remote Serverless API Tester
+              </h2>
+              <Badge
+                tone={
+                  apiHealth.status === 'online'
+                    ? 'accent'
+                    : apiHealth.status === 'checking'
+                      ? 'cyan'
+                      : 'rose'
+                }
+              >
+                {apiHealth.status === 'online'
+                  ? `API online${apiHealth.latencyMs !== null ? ` (${apiHealth.latencyMs} ms)` : ''}`
+                  : apiHealth.status === 'checking'
+                    ? 'Checking /api/health…'
+                    : 'API offline'}
+              </Badge>
+            </div>
+            <p className="mt-1 text-xs text-[var(--hs-text-muted)]">
+              Separate from the local browser studio. Probes <code className="font-mono">POST /api/compress</code>{' '}
+              (500,000 UTF-8 byte cap).
+              {apiHealth.error && (
+                <span className="ml-1 text-[var(--hs-rose)]">Last probe: {apiHealth.error}.</span>
+              )}
             </p>
           </div>
-          <div className="flex items-center gap-2">
-            {apiStatus && (
-              <Badge tone={apiStatus === 200 ? 'accent' : 'amber'}>HTTP {apiStatus}</Badge>
-            )}
-            <button
-              type="button"
-              onClick={handleTestLiveApi}
-              disabled={apiTesting}
-              className="hs-btn-primary inline-flex items-center gap-1.5 px-3.5 py-2 text-xs disabled:opacity-60"
-            >
-              {apiTesting ? (
-                <>
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" /> Calling API…
-                </>
-              ) : (
-                <>
-                  <Play className="h-3.5 w-3.5" /> Test POST /api/compress
-                </>
-              )}
-            </button>
-          </div>
+
+          <button
+            type="button"
+            onClick={apiHealth.recheck}
+            disabled={apiHealth.status === 'checking'}
+            className="hs-btn-ghost inline-flex items-center gap-1.5 px-3 py-1.5 text-xs disabled:opacity-50"
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${apiHealth.status === 'checking' ? 'motion-safe:animate-spin' : ''}`}
+              aria-hidden="true"
+            />
+            Recheck /api/health
+          </button>
         </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <label htmlFor="api-test-case" className="text-xs font-medium text-[var(--hs-text-muted)]">
+            Request case:
+          </label>
+          <select
+            id="api-test-case"
+            value={testCase}
+            onChange={(e) => setTestCase(e.target.value as ApiTestCase)}
+            className="hs-input px-2.5 py-1.5 text-xs"
+          >
+            <option value="sre">Valid SRE Incident Logs (200 OK)</option>
+            <option value="empty">Empty input validation (400 Bad Request)</option>
+            <option value="oversized">500,050-byte limit check (413 Payload Too Large)</option>
+          </select>
+
+          {apiStatus !== null && (
+            <Badge tone={apiStatus === 200 ? 'accent' : 'amber'}>HTTP {apiStatus}</Badge>
+          )}
+
+          <button
+            type="button"
+            onClick={handleTestLiveApi}
+            disabled={apiTesting}
+            className="hs-btn-primary ml-auto inline-flex items-center gap-1.5 px-3.5 py-2 text-xs disabled:opacity-60"
+          >
+            {apiTesting ? (
+              <>
+                <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" aria-hidden="true" /> Calling API…
+              </>
+            ) : (
+              <>
+                <Play className="h-3.5 w-3.5" aria-hidden="true" /> Send Test Request
+              </>
+            )}
+          </button>
+        </div>
+
+        {apiError && (
+          <div
+            role="alert"
+            className="flex items-start gap-2 rounded-lg border border-[color-mix(in_srgb,var(--hs-amber)_35%,transparent)] bg-[var(--hs-amber-soft)] px-3 py-2 text-xs text-[var(--hs-amber)]"
+          >
+            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>{apiError}</span>
+          </div>
+        )}
+
         {apiResponse && (
           <div className="relative">
             <div className="absolute right-3 top-3">
               <CopyButton value={apiResponse} label="Copy JSON" />
             </div>
-            <pre className="hs-scroller max-h-72 overflow-auto rounded-lg border border-[var(--hs-border)] bg-[var(--hs-code-bg)] p-4 font-mono text-[11px] leading-relaxed text-[var(--hs-text)]">
+            <pre className="hs-scroller max-h-72 overflow-auto rounded-lg border border-[var(--hs-border)] bg-[var(--hs-code-bg)] p-4 pr-24 font-mono text-[11px] leading-relaxed text-[var(--hs-text)]">
               {apiResponse}
             </pre>
           </div>

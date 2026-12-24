@@ -8,7 +8,7 @@
   <a href="https://headspace-ai.vercel.app"><img src="https://img.shields.io/badge/Live%20Demo-headspace--ai.vercel.app-00E5A3?style=flat-square&labelColor=090C10" alt="Live Demo" /></a>
   <a href="https://headspace-ai.vercel.app/api/health"><img src="https://img.shields.io/badge/API-Serverless%20Healthy-38BDF8?style=flat-square&labelColor=090C10" alt="API Health" /></a>
   <a href="https://github.com/Gunjannnn30/headspace"><img src="https://img.shields.io/badge/Author-Gunjan%20Jain%20(Sole)-F0F4F8?style=flat-square&labelColor=090C10" alt="Sole Author" /></a>
-  <img src="https://img.shields.io/badge/Tests-9%2F9%20Passing-00E5A3?style=flat-square&labelColor=090C10" alt="Tests Passing" />
+  <img src="https://img.shields.io/badge/Tests-23%2F23%20Passing-00E5A3?style=flat-square&labelColor=090C10" alt="Tests Passing" />
   <img src="https://img.shields.io/badge/TypeScript-Strict%20ESM-3178C6?style=flat-square&labelColor=090C10" alt="TypeScript Strict" />
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-94A3B8?style=flat-square&labelColor=090C10" alt="MIT License" /></a>
 </p>
@@ -96,7 +96,7 @@ Key ways Headspace pushes the experience further:
 All screenshots below are real **2× Retina captures** taken directly from the live production deployment at [`https://headspace-ai.vercel.app`](https://headspace-ai.vercel.app).
 
 ### 1. Compression Studio — Obsidian Dark Theme (Default)
-Side-by-side live compression of an 82-line SRE incident log (`5,586 → 853 tokens`, **−84.7%** in **4.30 ms**), preserving the `FATAL` PostgreSQL connection pool panic and stack trace verbatim while exposing Diff View, Signals Kept, Pipeline Trace, and one-click cURL/TypeScript/MCP snippets.
+Side-by-side live compression of a 110-line monotonic SRE incident log (`5,586 → 855 tokens`, **−84.7%** est.), clearly separating **`Local ready`** (in-browser engine) from live remote **`API online · 458ms`**, preserving the `FATAL` PostgreSQL panic & stack trace verbatim, with a collapsed-by-default tuning bar, `1-Run Time` + **Measure warm median** toggle, and Diff/Signals/Trace views.
 
 ![Headspace Compression Studio — Dark Mode](./docs/assets/studio-dark.png)
 
@@ -131,28 +131,40 @@ Inspect every content-addressed `hs_...` snapshot, verify deterministic dual-has
 ![Headspace Reversible Vault (CCR)](./docs/assets/vault-ccr.png)
 
 ### 8. Interactive Architecture & Live Serverless API Tester
-Click any stage in the pipeline to inspect its source module, algorithmic complexity, and preservation invariant — and trigger a live `POST /api/compress` call directly from the browser.
+Click any stage in the pipeline to inspect its source module, algorithmic complexity, and preservation invariant — and trigger real `POST /api/compress` probes (`200 OK`, `400 Bad Request`, `413 Payload Too Large`) directly from the browser.
 
 ![Headspace Architecture & API](./docs/assets/architecture.png)
+
+### 9. Mobile Responsive View (`375px`)
+Zero horizontal overflow across all seven modules on narrow mobile viewports with clean stacked editors, single-column/paired KPI cards, and slide-over navigation.
+
+![Headspace Mobile Studio](./docs/assets/mobile-studio.png)
 
 ---
 
 ## Measured Performance & Live Benchmarks
 
-Measured directly using the shipped `compress()` pipeline in **balanced** mode with **Claude Sonnet 4** pricing (`$3.00 / 1M` input tokens, `$0.30 / 1M` cached input, `$15.00 / 1M` output):
+Measured directly using the shipped `compress()` / `measureCompression()` pipeline (2 discarded warm-ups + median of 9 passes) in **balanced** mode with **Claude Sonnet 4** pricing (`$3.00 / 1M` input tokens, `$0.30 / 1M` cached input, `$15.00 / 1M` output; **snapshot `2026-12`**, illustrative list pricing):
 
-| Workload Preset | Auto-Routed Engine | Raw Tokens | Compressed Tokens | Saved | Saved / 1K Calls | Key Signal Preserved |
+| Workload Preset | Auto-Routed Engine | Raw Tokens (est.) | Compressed (est.) | Saved | Est. / 1K Calls | Key Signal Preserved |
 |---|---|---:|---:|---:|---:|---|
-| **SRE Incident Logs** (110 lines) | `LogSift` | 5,586 | 853 | **84.7%** | **$14.20** | `FATAL` panic + full stack trace verbatim |
+| **SRE Incident Logs** (110 monotonic lines) | `LogSift` | 5,586 | 855 | **84.7%** | **$14.19** | `FATAL` panic + full stack trace verbatim |
 | **Paginated API JSON** (28 nodes) | `ArrayForge` | 3,164 | 454 | **85.7%** | **$8.13** | HTTP `503` error + `2840 ms` latency outlier |
-| **TypeScript Module** | `SyntaxFold` | ~880 | ~640 | **~27%** | ~$0.72 | Exports, interfaces, signatures, `throw` guards |
-| **Unified Git Diff** (2 files) | `PatchTrim` | ~700 | ~460 | **~34%** | ~$0.72 | All file headers, hunks, & every `+`/`-` edit |
-| **RAG Knowledge Chunks** (5 docs) | `ChunkDedup` | ~520 | ~290 | **~44%** | ~$0.69 | Unique canonical facts; 3 duplicates merged |
-| **Mixed Agent Turn** | `MixedRouter` | ~730 | ~380 | **~48%** | ~$1.05 | `FATAL` log line + failing replica `r-8` JSON |
-| **Short Prose** (safety floor) | `PassThrough` | ~42 | ~42 | **0.0%** | $0.00 | Byte-identical (preserves user intent) |
+| **TypeScript Module** | `SyntaxFold` | 866 | ~640 | **~26%** | ~$0.68 | Exports, interfaces, signatures, `throw` guards |
+| **Unified Git Diff** (2 files) | `PatchTrim` | 713 | ~460 | **~35%** | ~$0.76 | All file headers, hunks, & every `+`/`-` edit |
+| **RAG Knowledge Chunks** (5 docs) | `ChunkDedup` | 545 | ~290 | **~47%** | ~$0.76 | Unique canonical facts; 3 duplicates merged |
+| **Mixed Agent Turn** | `MixedRouter` | 744 | ~380 | **~49%** | ~$1.09 | `FATAL` log line + failing replica `r-8` JSON |
+| **Short Prose** (safety floor) | `PassThrough` | 42 | 42 | **0.0%** | $0.00 | Byte-identical (preserves user intent) |
 
-> **Live Serverless API Verification (`POST https://headspace-ai.vercel.app/api/compress`):**
-> A 41-line repetitive health-check log containing 1 buried `FATAL` PostgreSQL crash compressed from **1,979 → 165 tokens (−91.7%)** in **3.93 ms** with vault ref `hs_cb2238020f` and `FATAL_KEPT=True`.
+> **Live Suite Total (`balanced`, verified in browser):** **`11,660 → 3,136` estimated tokens (−73.1%)**, avg warm median **`0.90 ms`** in headless Chrome (varies with CPU/GC/tab load).
+>
+> **Live Serverless API Verification (`https://headspace-ai.vercel.app`):**
+> - `GET /api/health` → `HTTP 200` (`healthy`, `v1.0.0`)
+> - `GET /api/compress` → `HTTP 405`
+> - `POST /api/compress` empty / invalid `mode` → `HTTP 400`
+> - `POST /api/compress` unrecognized `modelId` → `HTTP 200` with `unknownModelFallback: true`
+> - `POST /api/compress` 130,000 emojis (520,000 UTF-8 bytes) → `HTTP 413`
+> - `POST /api/compress` 41-line monotonic SRE log → `HTTP 200`, **`1,102 → 133 tok (−87.9%)`** in **`5 ms`**, ref `hs_c29ad91386`, `FATAL` kept, zero backward timestamp notices.
 
 *(You can re-run the exact benchmark suite live inside the **Benchmarks** tab for `safe`, `balanced`, or `aggressive` modes across any of the 8 supported models.)*
 
@@ -441,18 +453,18 @@ if (!cacheAudit.isStable) {
 
 ## Model Pricing Reference
 
-Configured inside [`src/engine/pricing.ts`](./src/engine/pricing.ts) (USD per 1M tokens):
+Configured inside [`src/engine/pricing.ts`](./src/engine/pricing.ts) (USD per 1M tokens — **snapshot `2026-12`**, verified against published vendor docs where available; tier, batch, and cache-write fees vary):
 
-| Model | Provider | Input | Cached Input | Output | Context Window |
-|---|---|---:|---:|---:|---:|
-| **GPT-4o** | OpenAI | $2.50 | $1.250 | $10.00 | 128K |
-| **GPT-4.1** | OpenAI | $2.00 | $0.500 | $8.00 | 1,000K |
-| **o3-mini** | OpenAI | $1.10 | $0.550 | $4.40 | 200K |
-| **Claude Sonnet 4** | Anthropic | $3.00 | $0.300 | $15.00 | 200K |
-| **Claude Opus 4** | Anthropic | $15.00 | $1.500 | $75.00 | 200K |
-| **Gemini 2.5 Pro** | Google | $1.25 | $0.310 | $10.00 | 1,000K |
-| **Gemini 2.5 Flash** | Google | $0.30 | $0.075 | $2.50 | 1,000K |
-| **DeepSeek V3** | DeepSeek | $0.27 | $0.070 | $1.10 | 128K |
+| Model | Provider | Input | Cached Input | Output | Context Window | Source |
+|---|---|---:|---:|---:|---:|---|
+| **GPT-4o** | OpenAI | $2.50 | $1.250 | $10.00 | 128K | [OpenAI](https://openai.com/api/pricing/) |
+| **GPT-4.1** *(legacy)* | OpenAI | $2.00 | $0.500 | $8.00 | 1,000K | [OpenAI](https://openai.com/api/pricing/) |
+| **o3-mini** | OpenAI | $1.10 | $0.275 | $4.40 | 200K | [OpenAI](https://openai.com/api/pricing/) |
+| **Claude Sonnet 4** | Anthropic | $3.00 | $0.300 | $15.00 | 200K | [Anthropic](https://www.anthropic.com/pricing) |
+| **Claude Opus 4.0** | Anthropic | $15.00 | $1.500 | $75.00 | 200K | [Anthropic](https://www.anthropic.com/pricing) |
+| **Gemini 2.5 Pro** | Google | $1.25 | $0.310 | $10.00 | 1,000K | [Google](https://ai.google.dev/pricing) |
+| **Gemini 2.5 Flash** | Google | $0.30 | $0.030 | $2.50 | 1,000K | [Google](https://ai.google.dev/pricing) |
+| **DeepSeek V3** | DeepSeek | $0.27 | $0.070 | $1.10 | 128K | [DeepSeek](https://api-docs.deepseek.com/quick_start/pricing) |
 
 ---
 
@@ -467,12 +479,20 @@ headspace/
 │   ├── hero.svg                    # Custom vector hero banner
 │   ├── studio-dark.png             # Live 2x Retina capture — Studio (Dark)
 │   ├── studio-light.png            # Live 2x Retina capture — Studio (Light)
+│   ├── studio-diff.png             # Live 2x Retina capture — Line-Numbered Diff View
+│   ├── command-palette.png         # Live 2x Retina capture — Cmd/Ctrl+K Palette
 │   ├── benchmarks.png              # Live 2x Retina capture — Benchmarks & ROI
 │   ├── cache-aligner.png           # Live 2x Retina capture — KV-Cache Aligner
 │   ├── vault-ccr.png               # Live 2x Retina capture — Reversible Vault (CCR)
-│   └── architecture.png            # Live 2x Retina capture — Architecture & API
+│   ├── architecture.png            # Live 2x Retina capture — Architecture & API
+│   └── mobile-studio.png           # Live 2x Retina capture — 375px Mobile Layout
 ├── src/
+│   ├── hooks/
+│   │   └── useApiHealth.ts         # Real /api/health probe (checking/online/offline)
+│   ├── utils/
+│   │   └── storage.ts              # localStorage quota eviction & byte formatting
 │   ├── engine/                     # Zero-dependency isomorphic TypeScript core
+│   │   ├── benchmark.ts            # Warm-up + repeated median / p95 timing helper
 │   │   ├── types.ts                # Core interfaces & telemetry contracts
 │   │   ├── tokenizer.ts            # Fast BPE-calibrated token estimator
 │   │   ├── pricing.ts              # LLM pricing catalog & cost formatters
@@ -541,7 +561,7 @@ npm run dev
 
 ```bash
 npm run lint     # Strict tsc --noEmit across src/ and api/
-npm test         # Runs Vitest suite (9/9 assertions across all engines)
+npm test         # Runs Vitest suite (23/23 assertions across engine, storage, and API)
 npm run build    # Produces optimized production bundle in dist/
 ```
 

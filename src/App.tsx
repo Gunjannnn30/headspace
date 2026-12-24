@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   BarChart3,
@@ -24,6 +24,8 @@ import type {
   SessionHistoryItem,
   VaultEntry,
 } from './engine';
+import { useApiHealth } from './hooks/useApiHealth';
+import { saveListWithQuota } from './utils/storage';
 import { StudioView } from './components/StudioView';
 import { VaultView } from './components/VaultView';
 import { CacheAlignerView } from './components/CacheAlignerView';
@@ -39,6 +41,7 @@ const VAULT_STORAGE_KEY = 'headspace.vault.v1';
 const HISTORY_STORAGE_KEY = 'headspace.history.v1';
 const THEME_STORAGE_KEY = 'headspace.theme.v1';
 const SIDEBAR_STORAGE_KEY = 'headspace.sidebar.collapsed.v1';
+const APP_VERSION = 'v1.0.0';
 
 const NAV_ITEMS: Array<{
   id: NavId;
@@ -48,11 +51,11 @@ const NAV_ITEMS: Array<{
   key: string;
 }> = [
   { id: 'studio', label: 'Compression Studio', icon: Sparkles, hint: 'Live workbench', key: '1' },
-  { id: 'vault', label: 'Reversible Vault', icon: Database, hint: 'CCR snapshots', key: '2' },
+  { id: 'vault', label: 'Reversible Vault', icon: Database, hint: 'Local CCR store', key: '2' },
   { id: 'cache', label: 'Cache Aligner', icon: ShieldCheck, hint: 'KV-prefix audit', key: '3' },
-  { id: 'benchmarks', label: 'Benchmarks', icon: BarChart3, hint: 'Live suite & ROI', key: '4' },
+  { id: 'benchmarks', label: 'Benchmarks', icon: BarChart3, hint: 'Warm median & ROI', key: '4' },
   { id: 'architecture', label: 'Architecture & API', icon: Workflow, hint: 'Pipeline & /api', key: '5' },
-  { id: 'analytics', label: 'Savings Analytics', icon: Activity, hint: 'Session ledger', key: '6' },
+  { id: 'analytics', label: 'Savings Analytics', icon: Activity, hint: 'Local ledger', key: '6' },
   { id: 'docs', label: 'Glossary & FAQ', icon: BookOpen, hint: 'Terms & answers', key: '7' },
 ];
 
@@ -67,10 +70,12 @@ function loadJson<T>(key: string, fallback: T): T {
 
 export default function App() {
   const defaultPreset = PRESET_SCENARIOS[0];
+  const apiHealth = useApiHealth();
   const [nav, setNav] = useState<NavId>('studio');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     try {
@@ -81,10 +86,22 @@ export default function App() {
   });
 
   const showToast = useCallback((msg: string) => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
     setToastMsg(msg);
-    setTimeout(() => {
-      setToastMsg((cur) => (cur === msg ? null : cur));
-    }, 2400);
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastMsg(null);
+      toastTimerRef.current = null;
+    }, 2600);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
   }, []);
 
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
@@ -121,12 +138,16 @@ export default function App() {
     }
   }, [sidebarCollapsed]);
 
-  // Global keyboard shortcuts: Cmd/Ctrl+K palette & 1-7 navigation
+  // Global keyboard shortcuts: Cmd/Ctrl+K palette, Esc drawer close, 1-7 view jump
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setPaletteOpen((v) => !v);
+        return;
+      }
+      if (e.key === 'Escape' && mobileMenuOpen) {
+        setMobileMenuOpen(false);
         return;
       }
       const tag = (e.target as HTMLElement | null)?.tagName;
@@ -138,7 +159,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [paletteOpen]);
+  }, [paletteOpen, mobileMenuOpen]);
 
   const [activePresetId, setActivePresetId] = useState(defaultPreset.id);
   const [input, setInput] = useState(defaultPreset.payload);
@@ -175,6 +196,11 @@ export default function App() {
   const [history, setHistory] = useState<SessionHistoryItem[]>(() =>
     loadJson<SessionHistoryItem[]>(HISTORY_STORAGE_KEY, [])
   );
+  const [vaultStorageStatus, setVaultStorageStatus] = useState<{
+    bytesUsed: number;
+    warning: string | null;
+  }>({ bytesUsed: 0, warning: null });
+  const [historyStorageWarning, setHistoryStorageWarning] = useState<string | null>(null);
 
   const result = useMemo(
     () =>
@@ -192,20 +218,20 @@ export default function App() {
   );
 
   useEffect(() => {
-    try {
-      localStorage.setItem(VAULT_STORAGE_KEY, JSON.stringify(vaultEntries.slice(0, 25)));
-    } catch {
-      // ignore
+    const res = saveListWithQuota(VAULT_STORAGE_KEY, vaultEntries, 25);
+    setVaultStorageStatus({ bytesUsed: res.bytesUsed, warning: res.error });
+    if (res.evictedCount > 0 || !res.ok) {
+      showToast(res.error ?? 'Vault storage warning');
     }
-  }, [vaultEntries]);
+  }, [vaultEntries, showToast]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(history.slice(0, 100)));
-    } catch {
-      // ignore
+    const res = saveListWithQuota(HISTORY_STORAGE_KEY, history, 100);
+    setHistoryStorageWarning(res.error);
+    if (res.evictedCount > 0 || !res.ok) {
+      showToast(res.error ?? 'Analytics storage warning');
     }
-  }, [history]);
+  }, [history, showToast]);
 
   const upsertVaultEntry = () => {
     if (!result.vaultRef) return null;
@@ -271,22 +297,49 @@ export default function App() {
 
   const activeNavItem = NAV_ITEMS.find((n) => n.id === nav) ?? NAV_ITEMS[0];
 
+  const apiPillClasses =
+    apiHealth.status === 'online'
+      ? 'border-[var(--hs-accent-border)] bg-[var(--hs-accent-soft)] text-[var(--hs-accent)]'
+      : apiHealth.status === 'checking'
+        ? 'border-[color-mix(in_srgb,var(--hs-cyan)_30%,transparent)] bg-[var(--hs-cyan-soft)] text-[var(--hs-cyan)]'
+        : 'border-[color-mix(in_srgb,var(--hs-rose)_35%,transparent)] bg-[var(--hs-rose-soft)] text-[var(--hs-rose)]';
+
+  const apiDotClass =
+    apiHealth.status === 'online'
+      ? 'bg-[var(--hs-accent)]'
+      : apiHealth.status === 'checking'
+        ? 'bg-[var(--hs-cyan)]'
+        : 'bg-[var(--hs-rose)]';
+
+  const apiStatusText =
+    apiHealth.status === 'online'
+      ? `API online${apiHealth.latencyMs !== null ? ` · ${apiHealth.latencyMs}ms` : ''}`
+      : apiHealth.status === 'checking'
+        ? 'API checking…'
+        : 'API offline';
+
   return (
-    <div className="min-h-screen flex bg-transparent text-[var(--hs-text)]">
+    <div className="min-h-screen flex min-w-0 overflow-x-clip bg-transparent text-[var(--hs-text)]">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-[var(--hs-accent)] focus:px-3 focus:py-2 focus:text-xs focus:font-semibold focus:text-[var(--hs-accent-ink)]"
+      >
+        Skip to main content
+      </a>
+
       {/* Desktop Collapsible Sidebar */}
       <aside
-        className={`hidden shrink-0 flex-col border-r border-[var(--hs-border)] bg-[var(--hs-bg-subtle)]/90 backdrop-blur-md transition-[width] duration-200 lg:flex sticky top-0 h-screen ${
-          sidebarCollapsed ? 'w-[72px]' : 'w-[252px]'
+        className={`hidden shrink-0 flex-col border-r border-[var(--hs-border)] bg-[var(--hs-bg-subtle)]/90 backdrop-blur-md motion-safe:transition-[width] motion-safe:duration-200 lg:flex sticky top-0 h-screen ${
+          sidebarCollapsed ? 'w-[72px]' : 'w-[248px]'
         }`}
       >
-        {/* Brand Header */}
         <div
           className={`flex items-center border-b border-[var(--hs-border)] py-3.5 ${
             sidebarCollapsed ? 'justify-center px-2' : 'gap-3 px-4'
           }`}
         >
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--hs-accent-border)] bg-[var(--hs-accent-soft)]">
-            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none">
+            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" aria-hidden="true">
               <path
                 d="M4 7h16M7 12h10M10 17h4"
                 stroke="var(--hs-accent)"
@@ -301,7 +354,7 @@ export default function App() {
               <div className="flex items-center gap-1.5 text-sm font-bold tracking-tight text-[var(--hs-text)]">
                 Headspace
                 <span className="rounded bg-[var(--hs-surface-elevated)] px-1.5 py-0.5 font-mono text-[9px] font-semibold text-[var(--hs-accent)]">
-                  v1.1
+                  {APP_VERSION}
                 </span>
               </div>
               <div className="truncate text-[10.5px] text-[var(--hs-text-dim)]">
@@ -311,7 +364,6 @@ export default function App() {
           )}
         </div>
 
-        {/* Nav Items */}
         <nav className="flex-1 space-y-1 p-2.5" aria-label="Primary navigation">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
@@ -320,6 +372,7 @@ export default function App() {
               <button
                 key={item.id}
                 type="button"
+                aria-current={active ? 'page' : undefined}
                 title={sidebarCollapsed ? `${item.label} (${item.key})` : undefined}
                 onClick={() => setNav(item.id)}
                 className={`relative flex w-full items-center rounded-xl transition-colors ${
@@ -331,16 +384,19 @@ export default function App() {
                 }`}
               >
                 {active && (
-                  <span className="absolute left-0 top-1/2 h-5 w-0.5 -translate-y-1/2 rounded-full bg-[var(--hs-accent)]" />
+                  <span
+                    aria-hidden="true"
+                    className="absolute left-0 top-1/2 h-5 w-0.5 -translate-y-1/2 rounded-full bg-[var(--hs-accent)]"
+                  />
                 )}
-                <Icon className="h-4 w-4 shrink-0" />
+                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                 {!sidebarCollapsed && (
                   <>
                     <div className="min-w-0 flex-1 text-left">
                       <div className="truncate text-xs font-semibold">{item.label}</div>
                       <div
                         className={`truncate text-[10px] ${
-                          active ? 'text-[var(--hs-accent)]/75' : 'text-[var(--hs-text-dim)]'
+                          active ? 'text-[var(--hs-accent)]/80' : 'text-[var(--hs-text-dim)]'
                         }`}
                       >
                         {item.hint}
@@ -351,7 +407,7 @@ export default function App() {
                         {vaultEntries.length}
                       </span>
                     ) : (
-                      <span className="hs-kbd opacity-65">{item.key}</span>
+                      <span className="hs-kbd opacity-75">{item.key}</span>
                     )}
                   </>
                 )}
@@ -360,7 +416,6 @@ export default function App() {
           })}
         </nav>
 
-        {/* Footer */}
         <div className="flex flex-col gap-2 border-t border-[var(--hs-border)] p-2.5">
           <button
             type="button"
@@ -372,9 +427,9 @@ export default function App() {
           >
             {!sidebarCollapsed && <span className="text-[11px]">Collapse rail</span>}
             {sidebarCollapsed ? (
-              <PanelLeftOpen className="h-4 w-4" />
+              <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
             ) : (
-              <PanelLeftClose className="h-4 w-4" />
+              <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
             )}
           </button>
 
@@ -390,7 +445,7 @@ export default function App() {
                 rel="noreferrer"
                 className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--hs-cyan)] hover:underline"
               >
-                <Github className="h-3.5 w-3.5" /> Gunjannnn30/headspace
+                <Github className="h-3.5 w-3.5" aria-hidden="true" /> Gunjannnn30/headspace
               </a>
             </div>
           )}
@@ -399,24 +454,24 @@ export default function App() {
 
       {/* Mobile Drawer */}
       {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
+        <div className="fixed inset-0 z-50 flex lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation menu">
           <div
             className="fixed inset-0 bg-black/60 backdrop-blur-xs"
             onClick={() => setMobileMenuOpen(false)}
           />
           <aside className="relative z-10 flex w-72 max-w-[82vw] flex-col border-r border-[var(--hs-border)] bg-[var(--hs-surface)] p-4">
             <div className="mb-4 flex items-center justify-between">
-              <span className="text-sm font-bold text-[var(--hs-text)]">Headspace</span>
+              <span className="text-sm font-bold text-[var(--hs-text)]">Headspace {APP_VERSION}</span>
               <button
                 type="button"
-                aria-label="Close menu"
+                aria-label="Close navigation menu"
                 onClick={() => setMobileMenuOpen(false)}
                 className="hs-btn-ghost p-1.5"
               >
-                <X className="h-4 w-4" />
+                <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
-            <nav className="flex flex-col gap-1">
+            <nav className="flex flex-col gap-1" aria-label="Mobile navigation">
               {NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
                 const active = nav === item.id;
@@ -424,17 +479,18 @@ export default function App() {
                   <button
                     key={item.id}
                     type="button"
+                    aria-current={active ? 'page' : undefined}
                     onClick={() => {
                       setNav(item.id);
                       setMobileMenuOpen(false);
                     }}
                     className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-left text-xs font-semibold ${
                       active
-                        ? 'bg-[var(--hs-accent-soft)] text-[var(--hs-accent)]'
-                        : 'text-[var(--hs-text-muted)] hover:bg-[var(--hs-surface-hover)]'
+                        ? 'bg-[var(--hs-accent-soft)] text-[var(--hs-accent)] border border-[var(--hs-accent-border)]'
+                        : 'border border-transparent text-[var(--hs-text-muted)] hover:bg-[var(--hs-surface-hover)]'
                     }`}
                   >
-                    <Icon className="h-4 w-4" />
+                    <Icon className="h-4 w-4" aria-hidden="true" />
                     {item.label}
                   </button>
                 );
@@ -446,55 +502,69 @@ export default function App() {
 
       {/* Main Column */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Top Header */}
-        <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-[var(--hs-border)] bg-[var(--hs-bg)]/80 px-4 py-2.5 backdrop-blur-md sm:px-6">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-[var(--hs-border)] bg-[var(--hs-bg)]/85 px-3.5 py-2.5 backdrop-blur-md sm:px-6">
+          <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
               aria-label="Open navigation menu"
               onClick={() => setMobileMenuOpen(true)}
-              className="hs-btn-ghost p-1.5 lg:hidden"
+              className="hs-btn-ghost p-1.5 lg:hidden shrink-0"
             >
-              <Menu className="h-4 w-4" />
+              <Menu className="h-4 w-4" aria-hidden="true" />
             </button>
             <span className="truncate text-sm font-semibold text-[var(--hs-text)]">
               {activeNavItem.label}
             </span>
-            <span className="hidden md:inline-flex items-center gap-1.5 rounded-full border border-[var(--hs-border)] bg-[var(--hs-surface)] px-2.5 py-0.5 text-[10.5px] text-[var(--hs-text-muted)]">
-              <span className="h-1.5 w-1.5 rounded-full bg-[var(--hs-accent)]" />
-              API online
+
+            {/* Clearly separated Local Engine vs Remote API Health */}
+            <span
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-[var(--hs-accent-border)] bg-[var(--hs-accent-soft)] px-2.5 py-0.5 text-[10.5px] font-medium text-[var(--hs-accent)] whitespace-nowrap"
+              title="In-browser TypeScript compression engine is ready and works offline with zero network calls."
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-[var(--hs-accent)]" aria-hidden="true" />
+              Local ready
             </span>
+
+            <button
+              type="button"
+              onClick={apiHealth.recheck}
+              title={`Remote /api/health status: ${apiHealth.status}${apiHealth.error ? ` (${apiHealth.error})` : ''}. Click to recheck.`}
+              aria-label={`Remote API status: ${apiStatusText}. Click to recheck.`}
+              className={`hidden md:inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10.5px] font-medium whitespace-nowrap transition-opacity hover:opacity-85 ${apiPillClasses}`}
+            >
+              <span className={`h-1.5 w-1.5 rounded-full ${apiDotClass}`} aria-hidden="true" />
+              {apiStatusText}
+            </button>
           </div>
 
-          <div className="flex items-center gap-2">
-            {/* Command Palette Trigger */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setPaletteOpen(true)}
               className="hs-btn-ghost inline-flex items-center gap-2 px-2.5 py-1.5 text-xs"
               aria-label="Open command palette"
             >
-              <Search className="h-3.5 w-3.5" />
+              <Search className="h-3.5 w-3.5" aria-hidden="true" />
               <span className="hidden sm:inline text-[var(--hs-text-dim)]">Quick actions…</span>
               <span className="hs-kbd hidden sm:inline-flex">⌘K</span>
             </button>
 
-            <div className="hidden items-center gap-1.5 rounded-full border border-[var(--hs-accent-border)] bg-[var(--hs-accent-soft)] px-2.5 py-1 text-[11px] font-medium text-[var(--hs-accent)] xl:inline-flex">
+            <div className="hidden items-center gap-1.5 rounded-full border border-[var(--hs-border)] bg-[var(--hs-surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--hs-accent)] xl:inline-flex">
               <span className="font-mono tabular-nums">
-                {totalSessionSaved.toLocaleString()} tok saved
+                {totalSessionSaved.toLocaleString()} tok est. saved
               </span>
             </div>
 
             <button
               type="button"
               onClick={toggleTheme}
-              aria-label="Toggle light or dark theme"
+              aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
               className="hs-btn-ghost inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs"
             >
               {theme === 'dark' ? (
-                <Sun className="h-3.5 w-3.5" />
+                <Sun className="h-3.5 w-3.5" aria-hidden="true" />
               ) : (
-                <Moon className="h-3.5 w-3.5" />
+                <Moon className="h-3.5 w-3.5" aria-hidden="true" />
               )}
             </button>
 
@@ -502,16 +572,20 @@ export default function App() {
               href="https://github.com/Gunjannnn30/headspace"
               target="_blank"
               rel="noreferrer"
+              aria-label="Open GitHub repository"
               className="hs-btn-ghost inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs"
             >
-              <Github className="h-3.5 w-3.5" />
+              <Github className="h-3.5 w-3.5" aria-hidden="true" />
               <span className="hidden sm:inline">GitHub</span>
             </a>
           </div>
         </header>
 
-        {/* Page Content */}
-        <main className="mx-auto w-full max-w-[1520px] flex-1 px-4 py-5 sm:px-6">
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="mx-auto w-full max-w-[1520px] min-w-0 flex-1 px-3.5 py-4 sm:px-6 focus:outline-none"
+        >
           {nav === 'studio' && (
             <StudioView
               input={input}
@@ -537,6 +611,7 @@ export default function App() {
               result={result}
               onSaveRun={handleSaveRun}
               onOpenVault={handleOpenVault}
+              onOpenCacheAligner={() => setNav('cache')}
               onToast={showToast}
             />
           )}
@@ -546,14 +621,16 @@ export default function App() {
               entries={vaultEntries}
               selectedRefId={selectedVaultRef}
               onSelectRefId={setSelectedVaultRef}
+              storageBytes={vaultStorageStatus.bytesUsed}
+              storageWarning={vaultStorageStatus.warning}
               onDeleteEntry={(id) => {
                 setVaultEntries((prev) => prev.filter((e) => e.refId !== id));
-                showToast(`Removed ${id} from Vault`);
+                showToast(`Removed ${id} from local Vault`);
               }}
               onClearAll={() => {
                 setVaultEntries([]);
                 setSelectedVaultRef(null);
-                showToast('Purged local Vault');
+                showToast('Purged local Vault from browser storage');
               }}
             />
           )}
@@ -563,17 +640,19 @@ export default function App() {
           )}
 
           {nav === 'benchmarks' && (
-            <BenchmarksView modelId={modelId} onModelChange={setModelId} />
+            <BenchmarksView modelId={modelId} onModelChange={setModelId} theme={theme} />
           )}
 
-          {nav === 'architecture' && <ArchitectureView />}
+          {nav === 'architecture' && <ArchitectureView apiHealth={apiHealth} />}
 
           {nav === 'analytics' && (
             <AnalyticsView
               history={history}
+              theme={theme}
+              storageWarning={historyStorageWarning}
               onClearHistory={() => {
                 setHistory([]);
-                showToast('Cleared analytics ledger');
+                showToast('Cleared local analytics ledger');
               }}
             />
           )}
@@ -581,8 +660,8 @@ export default function App() {
           {nav === 'docs' && <DocsView />}
         </main>
 
-        <footer className="border-t border-[var(--hs-border)] px-6 py-3.5 text-center text-[11px] text-[var(--hs-text-dim)]">
-          Headspace v1.1 · Independently designed &amp; authored by{' '}
+        <footer className="border-t border-[var(--hs-border)] px-4 py-3.5 text-center text-[11px] text-[var(--hs-text-dim)]">
+          Headspace {APP_VERSION} · Sole author:{' '}
           <a
             href="https://github.com/Gunjannnn30"
             target="_blank"
@@ -591,7 +670,7 @@ export default function App() {
           >
             Gunjan Jain
           </a>{' '}
-          · MIT License · Press <span className="hs-kbd mx-0.5">⌘K</span> for quick actions
+          · MIT License · Local-first browser engine · Press <span className="hs-kbd mx-0.5">⌘K</span> for quick actions
         </footer>
       </div>
 

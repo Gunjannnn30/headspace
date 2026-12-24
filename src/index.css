@@ -13,8 +13,8 @@
   --hs-border-strong: rgba(255, 255, 255, 0.14);
   --hs-specular: rgba(255, 255, 255, 0.055);
   --hs-text: #f1f5f9;
-  --hs-text-muted: #98a8be;
-  --hs-text-dim: #64748b;
+  --hs-text-muted: #a1b1c7;
+  --hs-text-dim: #7f91aa;
 
   --hs-accent: #00e5a3;
   --hs-accent-soft: rgba(0, 229, 163, 0.11);
@@ -51,7 +51,7 @@ html.light {
   --hs-specular: rgba(255, 255, 255, 0.9);
   --hs-text: #0f172a;
   --hs-text-muted: #475569;
-  --hs-text-dim: #64748b;
+  --hs-text-dim: #526277;
 
   --hs-accent: #059669;
   --hs-accent-soft: rgba(5, 150, 105, 0.09);
@@ -82,6 +82,7 @@ html,
 body,
 #root {
   min-height: 100%;
+  overflow-x: clip;
 }
 
 body {
@@ -297,4 +298,15 @@ textarea:focus-visible {
 
 .accent-emerald {
   accent-color: var(--hs-accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hs-btn-primary:hover,
+  .hs-btn-primary:active {
+    transform: none;
+  }
+  .hs-fade-in,
+  .hs-toast-in {
+    animation: none;
+  }
 }

@@ -1,5 +1,5 @@
 import { getModelPricing } from './pricing.js';
-import { estimateTokens } from './tokenizer.js';
+import { estimateTokens, utf8ByteLength } from './tokenizer.js';
 import type { CacheAlignmentReport, CacheIssue } from './types.js';
 
 interface Rule {
@@ -51,7 +51,7 @@ const VOLATILITY_RULES: Rule[] = [
 /**
  * CacheAligner — Inspects a system prompt / frozen prefix for volatile tokens
  * that silently bust provider prompt-caching (KV-cache) prefixes.
- * Never rewrites the prompt; reports exact byte offsets & cost penalties.
+ * Never rewrites the prompt; reports true UTF-8 byte offsets and illustrative cost deltas.
  */
 export function analyzeCacheAlignment(
   systemPrompt = '',
@@ -66,6 +66,7 @@ export function analyzeCacheAlignment(
       isStable: true,
       cacheHitProbability: 0.98,
       bustByteOffset: null,
+      bustCharOffset: null,
       frozenPrefixChars: 0,
       frozenPrefixTokens: 0,
       estimatedWastePerCallUsd: 0,
@@ -74,22 +75,25 @@ export function analyzeCacheAlignment(
   }
 
   const issues: CacheIssue[] = [];
-  let earliestOffset: number | null = null;
+  let earliestCharOffset: number | null = null;
+  let earliestByteOffset: number | null = null;
 
   VOLATILITY_RULES.forEach((rule, idx) => {
     const m = rule.regex.exec(trimmed);
     if (m && m.index !== undefined) {
+      const byteOffset = utf8ByteLength(trimmed.slice(0, m.index));
       issues.push({
         id: `cache_${rule.category}_${idx}`,
         severity: rule.severity,
         category: rule.category,
         description: rule.description,
         match: m[0],
-        byteOffset: m.index,
+        byteOffset,
         recommendation: rule.recommendation,
       });
-      if (earliestOffset === null || m.index < earliestOffset) {
-        earliestOffset = m.index;
+      if (earliestCharOffset === null || m.index < earliestCharOffset) {
+        earliestCharOffset = m.index;
+        earliestByteOffset = byteOffset;
       }
     }
   });
@@ -100,20 +104,21 @@ export function analyzeCacheAlignment(
   const model = getModelPricing(modelId);
   const priceDeltaPerMillion = Math.max(0, model.inputPerMillion - model.cachedInputPerMillion);
 
-  // Tokens located after the earliest volatile byte must be re-prefilled uncached.
-  const invalidatedChars = earliestOffset === null ? 0 : Math.max(0, trimmed.length - earliestOffset);
+  const invalidatedChars =
+    earliestCharOffset === null ? 0 : Math.max(0, trimmed.length - earliestCharOffset);
   const invalidatedTokens =
     trimmed.length > 0 ? Math.round((invalidatedChars / trimmed.length) * frozenPrefixTokens) : 0;
   const estimatedWastePerCallUsd = (invalidatedTokens / 1_000_000) * priceDeltaPerMillion;
 
   const cacheHitProbability = isStable
     ? 0.96
-    : Math.max(0.08, Math.min(0.75, earliestOffset! / Math.max(1, trimmed.length) * 0.8));
+    : Math.max(0.08, Math.min(0.75, (earliestCharOffset! / Math.max(1, trimmed.length)) * 0.8));
 
   return {
     isStable,
     cacheHitProbability,
-    bustByteOffset: earliestOffset,
+    bustByteOffset: earliestByteOffset,
+    bustCharOffset: earliestCharOffset,
     frozenPrefixChars,
     frozenPrefixTokens,
     estimatedWastePerCallUsd,

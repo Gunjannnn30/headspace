@@ -53,6 +53,7 @@ export function CommandPalette({
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState('');
   const [activeIdx, setActiveIdx] = useState(0);
 
@@ -131,6 +132,14 @@ export function CommandPalette({
     setActiveIdx(0);
   }, [query]);
 
+  useEffect(() => {
+    if (!open) return;
+    const activeEl = listRef.current?.querySelector<HTMLButtonElement>(
+      `[data-palette-idx="${activeIdx}"]`
+    );
+    activeEl?.scrollIntoView({ block: 'nearest' });
+  }, [activeIdx, open]);
+
   const execute = (action: PaletteAction | undefined) => {
     if (!action) return;
     action.run();
@@ -170,12 +179,22 @@ export function CommandPalette({
             }
           }}
           placeholder="Jump to view, load preset, switch mode, or toggle theme..."
+          aria-controls="palette-listbox"
+          aria-activedescendant={
+            filtered[activeIdx] ? `palette-opt-${filtered[activeIdx].id}` : undefined
+          }
           className="flex-1 bg-transparent text-sm text-[var(--hs-text)] placeholder:text-[var(--hs-text-dim)] focus:outline-none"
         />
         <span className="hs-kbd">ESC</span>
       </div>
 
-      <div className="hs-scroller max-h-[360px] overflow-y-auto p-2">
+      <div
+        ref={listRef}
+        id="palette-listbox"
+        role="listbox"
+        aria-label="Available actions"
+        className="hs-scroller max-h-[360px] overflow-y-auto p-2"
+      >
         {filtered.length === 0 ? (
           <div className="px-4 py-10 text-center text-xs text-[var(--hs-text-muted)]">
             No matching commands for “{query}”
@@ -187,7 +206,11 @@ export function CommandPalette({
             return (
               <button
                 key={action.id}
+                id={`palette-opt-${action.id}`}
+                data-palette-idx={idx}
                 type="button"
+                role="option"
+                aria-selected={selected}
                 onMouseEnter={() => setActiveIdx(idx)}
                 onClick={() => execute(action)}
                 className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-xs transition-colors ${

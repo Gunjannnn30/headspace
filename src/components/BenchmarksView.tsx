@@ -11,38 +11,67 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { BarChart3, Play, TrendingDown } from 'lucide-react';
+import { BarChart3, ExternalLink, Info, Play, TrendingDown } from 'lucide-react';
 import {
-  compress,
   formatUsd,
   getModelPricing,
+  measureCompression,
   MODEL_CATALOG,
   PRESET_SCENARIOS,
+  PRICING_DISCLAIMER,
+  PRICING_SNAPSHOT_DATE,
 } from '../engine';
 import type { CompressionMode } from '../engine';
 import { Badge, StatCard } from './UiPrimitives';
 
+const WARMUP_RUNS = 2;
+const ITERATIONS = 9;
+
 export function BenchmarksView({
   modelId,
   onModelChange,
+  theme,
 }: {
   modelId: string;
   onModelChange: (id: string) => void;
+  theme: 'dark' | 'light';
 }) {
   const [mode, setMode] = useState<CompressionMode>('balanced');
   const [monthlyCalls, setMonthlyCalls] = useState(500_000);
   const [runCounter, setRunCounter] = useState(0);
 
   const model = getModelPricing(modelId);
+  const tooltipStyle =
+    theme === 'light'
+      ? {
+          backgroundColor: '#ffffff',
+          borderColor: 'rgba(15,23,42,0.12)',
+          borderRadius: '10px',
+          fontSize: '12px',
+          color: '#0f172a',
+        }
+      : {
+          backgroundColor: '#0f151f',
+          borderColor: 'rgba(255,255,255,0.12)',
+          borderRadius: '10px',
+          fontSize: '12px',
+          color: '#f1f5f9',
+        };
+  const axisTickColor = theme === 'light' ? '#475569' : '#98a8be';
+  const gridStroke = theme === 'light' ? 'rgba(15,23,42,0.08)' : 'rgba(148,163,184,0.14)';
 
   const benchData = useMemo(() => {
     void runCounter;
     return PRESET_SCENARIOS.map((preset) => {
-      const res = compress(preset.payload, {
-        mode,
-        modelId,
-        systemPrompt: preset.systemPrompt,
-      });
+      const { result: res, timing } = measureCompression(
+        preset.payload,
+        {
+          mode,
+          modelId,
+          systemPrompt: preset.systemPrompt,
+        },
+        { warmupRuns: WARMUP_RUNS, iterations: ITERATIONS }
+      );
       return {
         id: preset.id,
         name: preset.shortLabel,
@@ -51,7 +80,8 @@ export function BenchmarksView({
         after: res.tokensAfter,
         saved: res.tokensSaved,
         pct: res.compressionPct,
-        latencyMs: res.latencyMs,
+        medianMs: timing.medianMs,
+        p95Ms: timing.p95Ms,
         savedPer1k: res.estimatedSavedPer1kUsd,
       };
     });
@@ -62,11 +92,11 @@ export function BenchmarksView({
     const after = benchData.reduce((s, r) => s + r.after, 0);
     const saved = before - after;
     const pct = before > 0 ? +((saved / before) * 100).toFixed(1) : 0;
-    const avgLatency =
-      benchData.reduce((s, r) => s + r.latencyMs, 0) / Math.max(1, benchData.length);
+    const avgMedianLatency =
+      benchData.reduce((s, r) => s + r.medianMs, 0) / Math.max(1, benchData.length);
     const avgSavedPerCall = saved / Math.max(1, benchData.length);
     const monthlySavedUsd = ((avgSavedPerCall * monthlyCalls) / 1_000_000) * model.inputPerMillion;
-    return { before, after, saved, pct, avgLatency, avgSavedPerCall, monthlySavedUsd };
+    return { before, after, saved, pct, avgMedianLatency, avgSavedPerCall, monthlySavedUsd };
   }, [benchData, monthlyCalls, model.inputPerMillion]);
 
   const projectionData = useMemo(() => {
@@ -83,27 +113,32 @@ export function BenchmarksView({
   }, [totals, benchData.length, model.inputPerMillion]);
 
   return (
-    <div className="hs-fade-in flex flex-col gap-5">
+    <div className="hs-fade-in flex flex-col gap-4 min-w-0">
       <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
-        <div>
+        <div className="min-w-0">
           <Badge tone="accent" className="mb-2">
-            <BarChart3 className="h-3 w-3" /> Executed Live In-Browser
+            <BarChart3 className="h-3 w-3" aria-hidden="true" /> Executed Locally · Warm Median
           </Badge>
           <h1 className="text-2xl font-bold tracking-tight text-[var(--hs-text)]">
-            Live Benchmarks & Cost Model
+            Live Benchmarks &amp; Cost Model
           </h1>
           <p className="mt-1 max-w-2xl text-sm text-[var(--hs-text-muted)]">
-            Zero mocked numbers — every bar and millisecond below is computed live by running the
-            shipped Headspace TypeScript engine across all 7 workloads in your browser.
+            Runs the shipped Headspace engine directly in this browser tab across all 7 presets
+            ({WARMUP_RUNS} discarded warm-ups + median of {ITERATIONS} timed passes per scenario).
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap lg:shrink-0">
-          <div className="grid grid-cols-3 gap-1 rounded-lg border border-[var(--hs-border)] bg-[var(--hs-code-bg)] p-1">
+          <div
+            role="group"
+            aria-label="Benchmark compression mode"
+            className="grid grid-cols-3 gap-1 rounded-lg border border-[var(--hs-border)] bg-[var(--hs-code-bg)] p-1"
+          >
             {(['safe', 'balanced', 'aggressive'] as CompressionMode[]).map((m) => (
               <button
                 key={m}
                 type="button"
+                aria-pressed={mode === m}
                 onClick={() => setMode(m)}
                 className={`rounded-md px-2.5 py-1 text-xs font-medium capitalize whitespace-nowrap transition-colors ${
                   mode === m
@@ -115,7 +150,11 @@ export function BenchmarksView({
               </button>
             ))}
           </div>
+          <label htmlFor="bench-model-select" className="sr-only">
+            Model pricing profile
+          </label>
           <select
+            id="bench-model-select"
             value={modelId}
             onChange={(e) => onModelChange(e.target.value)}
             className="hs-input px-2.5 py-2 text-xs"
@@ -131,48 +170,61 @@ export function BenchmarksView({
             onClick={() => setRunCounter((c) => c + 1)}
             className="hs-btn-primary inline-flex items-center gap-1.5 px-3 py-2 text-xs whitespace-nowrap"
           >
-            <Play className="h-3.5 w-3.5" /> Re-run
+            <Play className="h-3.5 w-3.5" aria-hidden="true" /> Re-run
           </button>
         </div>
+      </div>
+
+      {/* Methodology & Assumptions Notice */}
+      <div className="flex items-start gap-2.5 rounded-xl border border-[var(--hs-border)] bg-[var(--hs-surface-elevated)] px-3.5 py-2.5 text-xs text-[var(--hs-text-muted)]">
+        <Info className="mt-0.5 h-4 w-4 shrink-0 text-[var(--hs-cyan)]" aria-hidden="true" />
+        <p className="leading-relaxed">
+          <strong className="text-[var(--hs-text)]">Timing &amp; estimate methodology:</strong>{' '}
+          Browser <code className="font-mono">performance.now()</code> values vary with CPU throttling,
+          timer coarsening, and GC; Studio shows a single cold/render pass while this table reports a
+          warm median of {ITERATIONS} runs. {PRICING_DISCLAIMER} Snapshot:{' '}
+          <strong className="text-[var(--hs-text)]">{PRICING_SNAPSHOT_DATE}</strong>.
+        </p>
       </div>
 
       {/* KPI Row */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard
-          label="Suite Reduction"
+          label="Suite Reduction (est.)"
           value={`${totals.pct}%`}
           sub={`${totals.before.toLocaleString()} → ${totals.after.toLocaleString()} total tok`}
           tone="accent"
           icon={<TrendingDown className="h-3.5 w-3.5 text-[var(--hs-accent)]" />}
         />
         <StatCard
-          label="Mean Latency"
-          value={`${totals.avgLatency.toFixed(2)} ms`}
-          sub="Per payload, single thread"
+          label="Avg Warm Median"
+          value={`${totals.avgMedianLatency.toFixed(2)} ms`}
+          sub={`${WARMUP_RUNS} warmup + ${ITERATIONS} runs each`}
           tone="cyan"
         />
         <StatCard
           label="Avg Saved / Call"
           value={`${Math.round(totals.avgSavedPerCall).toLocaleString()} tok`}
-          sub={`Mode: ${mode}`}
+          sub={`Mode: ${mode} (heuristic)`}
         />
         <StatCard
-          label={`Est. Monthly Saved`}
+          label="Est. Monthly Delta"
           value={formatUsd(totals.monthlySavedUsd)}
-          sub={`At ${(monthlyCalls / 1000).toLocaleString()}K calls · ${model.label}`}
+          sub={`Illustrative at ${(monthlyCalls / 1000).toLocaleString()}K calls`}
           tone="accent"
         />
       </div>
 
       {/* Volume Slider */}
       <div className="hs-card-flat flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="text-xs font-medium text-[var(--hs-text)]">
-          Monthly Agent Request Volume:{' '}
+        <label htmlFor="bench-volume-slider" className="text-xs font-medium text-[var(--hs-text)]">
+          Illustrative Monthly Request Volume:{' '}
           <span className="font-mono text-[var(--hs-accent)]">
             {monthlyCalls.toLocaleString()} calls/mo
           </span>
-        </div>
+        </label>
         <input
+          id="bench-volume-slider"
           type="range"
           min={50_000}
           max={5_000_000}
@@ -184,78 +236,75 @@ export function BenchmarksView({
       </div>
 
       {/* Charts Grid */}
-      <div className="grid gap-4 lg:grid-cols-2">
-        <div className="hs-card p-4">
+      <div className="grid gap-4 lg:grid-cols-2 min-w-0">
+        <div className="hs-card min-w-0 p-4">
           <h2 className="mb-3 text-sm font-semibold text-[var(--hs-text)]">
-            Tokens Before vs. After by Workload
+            Estimated Tokens Before vs. After
           </h2>
           <div className="h-72 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={benchData} margin={{ top: 8, right: 12, left: -10, bottom: 20 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.14)" />
+                <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />
                 <XAxis
                   dataKey="name"
                   interval={0}
                   angle={-18}
                   textAnchor="end"
                   height={48}
-                  tick={{ fill: '#94a3b8', fontSize: 10.5 }}
+                  tick={{ fill: axisTickColor, fontSize: 10.5 }}
                 />
-                <YAxis tick={{ fill: '#94a3b8', fontSize: 11 }} />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: '#0f151f',
-                    borderColor: 'rgba(255,255,255,0.12)',
-                    borderRadius: '10px',
-                    fontSize: '12px',
-                    color: '#f0f4f8',
-                  }}
-                />
+                <YAxis tick={{ fill: axisTickColor, fontSize: 11 }} />
+                <Tooltip contentStyle={tooltipStyle} />
                 <Legend wrapperStyle={{ fontSize: '11px' }} />
-                <Bar dataKey="before" name="Raw Tokens" fill="#475569" radius={[5, 5, 0, 0]} />
-                <Bar dataKey="after" name="Compressed Tokens" fill="#00e5a3" radius={[5, 5, 0, 0]} />
+                <Bar
+                  isAnimationActive={false}
+                  dataKey="before"
+                  name="Raw Tokens (est.)"
+                  fill="#64748b"
+                  radius={[5, 5, 0, 0]}
+                />
+                <Bar
+                  isAnimationActive={false}
+                  dataKey="after"
+                  name="Compressed Tokens (est.)"
+                  fill={theme === 'light' ? '#059669' : '#00e5a3'}
+                  radius={[5, 5, 0, 0]}
+                />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </div>
 
-        <div className="hs-card p-4">
+        <div className="hs-card min-w-0 p-4">
           <h2 className="mb-3 text-sm font-semibold text-[var(--hs-text)]">
-            Projected Monthly Input Cost ({model.label})
+            Illustrative Monthly Input Cost ({model.label})
           </h2>
           <div className="h-72 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={projectionData} margin={{ top: 8, right: 12, left: 0, bottom: 8 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.14)" />
-                <XAxis dataKey="volume" tick={{ fill: '#94a3b8', fontSize: 11 }} />
+                <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />
+                <XAxis dataKey="volume" tick={{ fill: axisTickColor, fontSize: 11 }} />
                 <YAxis
-                  tick={{ fill: '#94a3b8', fontSize: 11 }}
-                  tickFormatter={(v) => `$${v}`}
+                  tick={{ fill: axisTickColor, fontSize: 11 }}
+                  tickFormatter={(v) => (v >= 1000 ? `$${(v / 1000).toFixed(0)}k` : `$${v}`)}
                 />
-                <Tooltip
-                  formatter={(v: number) => `$${v.toLocaleString()}`}
-                  contentStyle={{
-                    backgroundColor: '#0f151f',
-                    borderColor: 'rgba(255,255,255,0.12)',
-                    borderRadius: '10px',
-                    fontSize: '12px',
-                    color: '#f0f4f8',
-                  }}
-                />
+                <Tooltip formatter={(v: number) => `$${v.toLocaleString()}`} contentStyle={tooltipStyle} />
                 <Legend wrapperStyle={{ fontSize: '11px' }} />
                 <Area
+                  isAnimationActive={false}
                   type="monotone"
                   dataKey="baseline"
-                  name="Baseline Input Cost"
-                  stroke="#fb7185"
+                  name="Baseline (illustrative)"
+                  stroke={theme === 'light' ? '#e11d48' : '#fb7185'}
                   fill="rgba(251,113,133,0.16)"
                   strokeWidth={2}
                 />
                 <Area
+                  isAnimationActive={false}
                   type="monotone"
                   dataKey="compressed"
-                  name="With Headspace"
-                  stroke="#00e5a3"
+                  name="With Headspace (est.)"
+                  stroke={theme === 'light' ? '#059669' : '#00e5a3'}
                   fill="rgba(0,229,163,0.2)"
                   strokeWidth={2}
                 />
@@ -266,14 +315,14 @@ export function BenchmarksView({
       </div>
 
       {/* Results Table */}
-      <div className="hs-card overflow-hidden">
+      <div className="hs-card overflow-hidden min-w-0">
         <div className="border-b border-[var(--hs-border)] px-4 py-3">
           <h2 className="text-sm font-semibold text-[var(--hs-text)]">
-            Reproducible Scenario Matrix ({mode} mode)
+            Scenario Matrix ({mode} mode · warm median &amp; p95)
           </h2>
         </div>
         <div className="hs-scroller overflow-x-auto">
-          <table className="w-full text-left text-xs">
+          <table className="w-full min-w-[680px] text-left text-xs">
             <thead className="bg-[var(--hs-surface-elevated)] text-[11px] uppercase tracking-wider text-[var(--hs-text-dim)]">
               <tr>
                 <th className="px-4 py-2.5">Scenario</th>
@@ -281,8 +330,9 @@ export function BenchmarksView({
                 <th className="px-4 py-2.5 text-right">Before</th>
                 <th className="px-4 py-2.5 text-right">After</th>
                 <th className="px-4 py-2.5 text-right">Saved</th>
-                <th className="px-4 py-2.5 text-right">Latency</th>
-                <th className="px-4 py-2.5 text-right">Saved / 1K</th>
+                <th className="px-4 py-2.5 text-right">Median</th>
+                <th className="px-4 py-2.5 text-right">p95</th>
+                <th className="px-4 py-2.5 text-right">Est. / 1K</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--hs-border)]">
@@ -301,8 +351,11 @@ export function BenchmarksView({
                   <td className="px-4 py-2.5 text-right font-mono font-semibold tabular-nums text-[var(--hs-accent)]">
                     {row.pct}%
                   </td>
+                  <td className="px-4 py-2.5 text-right font-mono tabular-nums text-[var(--hs-text)]">
+                    {row.medianMs.toFixed(2)} ms
+                  </td>
                   <td className="px-4 py-2.5 text-right font-mono tabular-nums text-[var(--hs-text-muted)]">
-                    {row.latencyMs.toFixed(2)} ms
+                    {row.p95Ms.toFixed(2)} ms
                   </td>
                   <td className="px-4 py-2.5 text-right font-mono tabular-nums text-[var(--hs-text)]">
                     {formatUsd(row.savedPer1k)}
@@ -315,14 +368,15 @@ export function BenchmarksView({
       </div>
 
       {/* Model Pricing Table */}
-      <div className="hs-card overflow-hidden">
-        <div className="border-b border-[var(--hs-border)] px-4 py-3">
+      <div className="hs-card overflow-hidden min-w-0">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--hs-border)] px-4 py-3">
           <h2 className="text-sm font-semibold text-[var(--hs-text)]">
-            LLM Pricing Reference (per 1M tokens)
+            Illustrative LLM List Pricing (USD per 1M tokens)
           </h2>
+          <Badge tone="neutral">Snapshot: {PRICING_SNAPSHOT_DATE} · Verify with vendor</Badge>
         </div>
         <div className="hs-scroller overflow-x-auto">
-          <table className="w-full text-left text-xs">
+          <table className="w-full min-w-[640px] text-left text-xs">
             <thead className="bg-[var(--hs-surface-elevated)] text-[11px] uppercase tracking-wider text-[var(--hs-text-dim)]">
               <tr>
                 <th className="px-4 py-2.5">Model</th>
@@ -331,6 +385,7 @@ export function BenchmarksView({
                 <th className="px-4 py-2.5 text-right">Cached Input</th>
                 <th className="px-4 py-2.5 text-right">Output</th>
                 <th className="px-4 py-2.5 text-right">Context</th>
+                <th className="px-4 py-2.5 text-right">Source</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--hs-border)]">
@@ -356,6 +411,16 @@ export function BenchmarksView({
                   </td>
                   <td className="px-4 py-2 text-right font-mono tabular-nums text-[var(--hs-text-muted)]">
                     {(m.contextWindow / 1000).toLocaleString()}K
+                  </td>
+                  <td className="px-4 py-2 text-right">
+                    <a
+                      href={m.sourceUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-[11px] text-[var(--hs-cyan)] hover:underline"
+                    >
+                      Pricing <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                    </a>
                   </td>
                 </tr>
               ))}

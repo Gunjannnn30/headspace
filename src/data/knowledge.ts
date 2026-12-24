@@ -68,7 +68,7 @@ export const GLOSSARY_ENTRIES: GlossaryEntry[] = [
     term: 'Jaccard Similarity Shingling',
     category: 'Compression',
     definition:
-      'ChunkDedup breaks RAG passages into overlapping 3-word sequences (shingles) and measures |A ∩ B| / |A ∪ B| to detect and merge near-duplicate retrieved documents.',
+      'ChunkDedup strips metadata headers, splits RAG passages into overlapping unigram and bigram shingles, and measures |A ∩ B| / |A ∪ B| to detect and merge near-duplicate retrieved documents.',
     example: 'Three overlapping prompt-caching docs collapse into 1 canonical chunk.',
   },
   {
@@ -166,7 +166,7 @@ export const FAQ_ENTRIES: FaqEntry[] = [
   {
     category: 'Caching & Cost',
     q: 'How accurate are the token counts and cost savings?',
-    a: 'To stay zero-dependency and run in <1 ms in any browser or edge runtime, Headspace uses a deterministic BPE-calibrated estimator adjusted per model family (GPT-4o, Claude 4, Gemini 2.5, DeepSeek V3). Typical variance against tiktoken is within ~3–8% on English/code/JSON. For exact billing reconciliation, pair it with your provider response usage fields.',
+    a: 'To stay zero-dependency and run fast in any browser or edge runtime, Headspace uses a deterministic BPE-calibrated heuristic estimator adjusted per model family. Typical variance against tiktoken is roughly 3–8% on English/code/JSON. Cost figures use illustrative public list-price assumptions (snapshot 2026-12), not live vendor quotes — reconcile with provider usage fields for billing.',
   },
   {
     category: 'Caching & Cost',
@@ -177,6 +177,16 @@ export const FAQ_ENTRIES: FaqEntry[] = [
     category: 'Integration',
     q: 'Can I call Headspace programmatically from cURL, Python, or Node.js?',
     a: 'Yes! Headspace deploys a live serverless endpoint at POST /api/compress and a health check at GET /api/health. You can also import the zero-dependency TypeScript engine directly from src/engine/pipeline.ts inside any Node, Bun, Deno, Cloudflare Worker, or Next.js project.',
+  },
+  {
+    category: 'Integration',
+    q: 'Why can Studio show a higher millisecond number than Benchmarks?',
+    a: 'Studio displays a single render pass that can include V8 JIT warm-up, regex compilation, GC pauses, and browser paint contention. Benchmarks discards 2 warm-up passes and computes the median and p95 across 9 iterations. Click "Measure warm median" inside Studio for an apples-to-apples timing.',
+  },
+  {
+    category: 'Integration',
+    q: 'What happens if my browser localStorage fills up?',
+    a: 'Headspace uses oldest-first eviction inside saveListWithQuota() when persisting Vault snapshots or Analytics history. If quota is reached, older entries are evicted automatically and a visible warning banner alerts you instead of failing silently.',
   },
   {
     category: 'Integration',

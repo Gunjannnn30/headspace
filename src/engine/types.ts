@@ -33,6 +33,7 @@ export interface ModelPricing {
   outputPerMillion: number;
   tokenMultiplier: number;
   contextWindow: number;
+  sourceUrl: string;
 }
 
 export interface CompressionOptions {
@@ -74,7 +75,10 @@ export interface CacheIssue {
 export interface CacheAlignmentReport {
   isStable: boolean;
   cacheHitProbability: number;
+  /** UTF-8 byte offset of earliest volatile match in trimmed prefix. */
   bustByteOffset: number | null;
+  /** UTF-16 character index for safe JS string slicing of the prefix highlight. */
+  bustCharOffset: number | null;
   frozenPrefixChars: number;
   frozenPrefixTokens: number;
   estimatedWastePerCallUsd: number;

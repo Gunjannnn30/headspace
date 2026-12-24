@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import {
   Activity,
+  AlertTriangle,
   ArrowRight,
   BookmarkPlus,
   CheckCircle2,
@@ -8,6 +9,7 @@ import {
   Database,
   Download,
   FileUp,
+  Gauge,
   Layers,
   Maximize2,
   Rows2,
@@ -20,14 +22,18 @@ import {
 import {
   formatUsd,
   getModelPricing,
+  measureCompression,
   MODEL_CATALOG,
   PRESET_SCENARIOS,
+  PRICING_SNAPSHOT_DATE,
+  utf8ByteLength,
 } from '../engine';
 import type {
   CompressionMode,
   CompressionResult,
   ContentKind,
   PresetScenario,
+  TimingStats,
 } from '../engine';
 import { Badge, CopyButton, StatCard } from './UiPrimitives';
 
@@ -52,6 +58,7 @@ interface StudioViewProps {
   result: CompressionResult;
   onSaveRun: () => void;
   onOpenVault: (refId: string) => void;
+  onOpenCacheAligner: () => void;
   onToast: (msg: string) => void;
 }
 
@@ -59,9 +66,13 @@ type OutputTab = 'output' | 'diff' | 'signals' | 'trace';
 type SnippetTab = 'curl' | 'ts' | 'mcp';
 type LayoutMode = 'split' | 'focus' | 'stacked';
 
+const API_BYTE_LIMIT = 500_000;
+const DIFF_LINE_CAP = 180;
+
 export function StudioView({
   input,
   onInputChange,
+  systemPrompt,
   mode,
   onModeChange,
   modelId,
@@ -79,31 +90,78 @@ export function StudioView({
   result,
   onSaveRun,
   onOpenVault,
+  onOpenCacheAligner,
   onToast,
 }: StudioViewProps) {
   const [outputTab, setOutputTab] = useState<OutputTab>('output');
   const [snippetTab, setSnippetTab] = useState<SnippetTab>('curl');
   const [layout, setLayout] = useState<LayoutMode>('split');
-  const [showControls, setShowControls] = useState(true);
+  // Collapsed by default on compact screens so editors start higher above the fold.
+  const [showControls, setShowControls] = useState(false);
   const [savedToast, setSavedToast] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [warmTiming, setWarmTiming] = useState<{ key: string; stats: TimingStats } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const model = getModelPricing(modelId);
   const retainedPct = Math.max(0, Math.min(100, 100 - result.compressionPct));
+  const isEmpty = !input.trim();
+  const exceedsApiLimit = result.bytesBefore > API_BYTE_LIMIT;
+
+  const timingKey = `${input.length}:${result.engine}:${mode}:${modelId}:${forceKind}:${targetBudget}`;
+  const activeWarmStats = warmTiming && warmTiming.key === timingKey ? warmTiming.stats : null;
+
+  const handleMeasureWarm = () => {
+    if (isEmpty) return;
+    const measured = measureCompression(
+      input,
+      {
+        mode,
+        modelId,
+        forceKind,
+        targetBudget: targetBudget > 0 ? targetBudget : undefined,
+        outputShaper,
+        verbosityLevel,
+        systemPrompt,
+        enableVault: true,
+      },
+      { warmupRuns: 2, iterations: 9 }
+    );
+    setWarmTiming({ key: timingKey, stats: measured.timing });
+    onToast(
+      `Warm median: ${measured.timing.medianMs.toFixed(2)} ms (p95 ${measured.timing.p95Ms.toFixed(2)} ms across 9 runs)`
+    );
+  };
 
   const handleFileUpload = (file: File | undefined) => {
     if (!file) return;
+    setUploadError(null);
+    if (file.size > 2_000_000) {
+      setUploadError(
+        `File "${file.name}" is ${(file.size / 1_000_000).toFixed(2)} MB. Local studio limits uploads to 2 MB to keep browser editing responsive.`
+      );
+      return;
+    }
     const reader = new FileReader();
+    reader.onerror = () => {
+      setUploadError(`Failed to read "${file.name}". Please ensure it is a UTF-8 text file.`);
+    };
     reader.onload = () => {
       if (typeof reader.result === 'string') {
+        const bytes = utf8ByteLength(reader.result);
         onInputChange(reader.result);
-        onToast(`Loaded ${file.name} (${reader.result.length.toLocaleString()} chars)`);
+        if (bytes > API_BYTE_LIMIT) {
+          onToast(`Loaded ${file.name} locally (${Math.round(bytes / 1000)} KB — exceeds 500 KB remote API cap)`);
+        } else {
+          onToast(`Loaded ${file.name} (${bytes.toLocaleString()} bytes)`);
+        }
       }
     };
     reader.readAsText(file);
   };
 
   const handleDownload = () => {
+    if (isEmpty) return;
     const blob = new Blob([result.compressed], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -115,16 +173,22 @@ export function StudioView({
   };
 
   const handleSave = () => {
+    if (isEmpty) return;
     onSaveRun();
     setSavedToast(true);
-    onToast(`Logged ${result.engine} run (−${result.compressionPct}%) to Analytics & Vault`);
+    onToast(`Logged ${result.engine} run (−${result.compressionPct}%) locally to Analytics & Vault`);
     setTimeout(() => setSavedToast(false), 1600);
   };
 
+  const allCompressedLines = useMemo(
+    () => (isEmpty ? [] : result.compressed.split('\n')),
+    [isEmpty, result.compressed]
+  );
+
   const diffLines = useMemo(() => {
+    if (isEmpty) return [];
     const origSet = new Set(result.original.split('\n').map((l) => l.trim()));
-    const compLines = result.compressed.split('\n');
-    return compLines.slice(0, 180).map((line, i) => {
+    return allCompressedLines.slice(0, DIFF_LINE_CAP).map((line, i) => {
       const t = line.trim();
       const isMeta =
         t.startsWith('# [') ||
@@ -137,16 +201,23 @@ export function StudioView({
       const isVerbatim = t.length > 0 && origSet.has(t);
       return { line, num: i + 1, isMeta, isCritical, isVerbatim };
     });
-  }, [result.original, result.compressed]);
+  }, [isEmpty, result.original, allCompressedLines]);
+
+  const diffTruncatedCount = Math.max(0, allCompressedLines.length - DIFF_LINE_CAP);
 
   const apiSnippet = useMemo(() => {
-    const samplePreview = input.slice(0, 140).replace(/\n/g, '\\n').replace(/"/g, '\\"');
+    const samplePreview = (input || 'INFO example log line').slice(0, 120);
     const origin =
       typeof window !== 'undefined' ? window.location.origin : 'https://headspace-ai.vercel.app';
     if (snippetTab === 'curl') {
-      return `curl -X POST ${origin}/api/compress \\
-  -H "Content-Type: application/json" \\
-  -d '{"input":"${samplePreview}...","mode":"${mode}","modelId":"${modelId}","outputShaper":${outputShaper}}'`;
+      const jsonBody = JSON.stringify({
+        input: samplePreview.length < input.length ? `${samplePreview}...` : samplePreview,
+        mode,
+        modelId,
+        outputShaper,
+      });
+      const shellSafe = jsonBody.replace(/'/g, `'\\''`);
+      return `curl -X POST ${origin}/api/compress \\\n  -H "Content-Type: application/json" \\\n  -d '${shellSafe}'`;
     }
     if (snippetTab === 'ts') {
       return `import { compress } from './src/engine';
@@ -186,31 +257,39 @@ console.log('Vault Ref:', result.vaultRef?.refId);`;
   };
 
   return (
-    <div className="hs-fade-in flex flex-col gap-3.5">
-      {/* Compact Hero Row — Maximizes Above-the-Fold Editor Space */}
-      <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+    <div className="hs-fade-in flex flex-col gap-3 min-w-0">
+      {/* Compact Header Row */}
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl font-bold tracking-tight text-[var(--hs-text)] sm:text-2xl">
-              Context Compression Studio
+            <h1 className="text-lg font-bold tracking-tight text-[var(--hs-text)] sm:text-xl">
+              Compression Studio
             </h1>
             <Badge tone="accent">
-              <Sparkles className="h-3 w-3" /> In-Browser · Zero Network
+              <Sparkles className="h-3 w-3" aria-hidden="true" /> Runs locally in browser
             </Badge>
             {result.cacheReport.issues.length > 0 && (
-              <Badge tone="amber">
-                {result.cacheReport.issues.length} cache alert{result.cacheReport.issues.length === 1 ? '' : 's'}
-              </Badge>
+              <button
+                type="button"
+                onClick={onOpenCacheAligner}
+                className="rounded-full transition-opacity hover:opacity-85 focus-visible:outline-2"
+                title="System prompt contains dynamic values that can bust KV-cache prefixes. Click to inspect in Cache Aligner."
+              >
+                <Badge tone="amber">
+                  {result.cacheReport.issues.length} system-prefix alert
+                  {result.cacheReport.issues.length === 1 ? '' : 's'} →
+                </Badge>
+              </button>
             )}
           </div>
-          <p className="mt-0.5 text-xs text-[var(--hs-text-muted)]">
-            Compress tool outputs, JSON arrays, logs, code, diffs &amp; RAG chunks while keeping critical signals verbatim.
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          {/* Layout Switcher */}
-          <div className="hidden sm:inline-flex items-center rounded-lg border border-[var(--hs-border)] bg-[var(--hs-surface)] p-0.5">
+          <div
+            className="hidden sm:inline-flex items-center rounded-lg border border-[var(--hs-border)] bg-[var(--hs-surface)] p-0.5"
+            role="group"
+            aria-label="Workbench layout"
+          >
             {(
               [
                 { id: 'split', icon: Columns2, title: 'Split view' },
@@ -223,6 +302,7 @@ console.log('Vault Ref:', result.vaultRef?.refId);`;
                 type="button"
                 title={title}
                 aria-label={title}
+                aria-pressed={layout === id}
                 onClick={() => setLayout(id)}
                 className={`rounded-md p-1.5 transition-colors ${
                   layout === id
@@ -230,41 +310,33 @@ console.log('Vault Ref:', result.vaultRef?.refId);`;
                     : 'text-[var(--hs-text-dim)] hover:text-[var(--hs-text)]'
                 }`}
               >
-                <Icon className="h-3.5 w-3.5" />
+                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             ))}
           </div>
 
           <button
             type="button"
-            onClick={() => setShowControls((v) => !v)}
-            className="hs-btn-ghost inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium whitespace-nowrap"
-          >
-            <SlidersHorizontal className="h-3.5 w-3.5" />
-            {showControls ? 'Hide Controls' : 'Controls'}
-          </button>
-
-          <button
-            type="button"
             onClick={handleSave}
-            className="hs-btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs whitespace-nowrap"
+            disabled={isEmpty}
+            className="hs-btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed"
           >
             {savedToast ? (
               <>
-                <CheckCircle2 className="h-3.5 w-3.5" /> Logged
+                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> Logged locally
               </>
             ) : (
               <>
-                <BookmarkPlus className="h-3.5 w-3.5" /> Log Run
+                <BookmarkPlus className="h-3.5 w-3.5" aria-hidden="true" /> Log Run
               </>
             )}
           </button>
         </div>
       </div>
 
-      {/* Presets Strip */}
+      {/* Presets + Controls Toggle Row */}
       <div className="flex flex-wrap items-center gap-1.5">
-        <span className="mr-1 text-[10.5px] font-semibold uppercase tracking-wider text-[var(--hs-text-dim)]">
+        <span className="mr-0.5 text-[10.5px] font-semibold uppercase tracking-wider text-[var(--hs-text-dim)]">
           Presets
         </span>
         {PRESET_SCENARIOS.map((preset) => {
@@ -273,17 +345,20 @@ console.log('Vault Ref:', result.vaultRef?.refId);`;
             <button
               key={preset.id}
               type="button"
+              aria-pressed={active}
+              title={preset.description}
               onClick={() => {
+                setUploadError(null);
                 onSelectPreset(preset);
                 onToast(`Loaded ${preset.title}`);
               }}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11.5px] font-medium transition-all ${
+              className={`inline-flex items-center rounded-full border px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
                 active
-                  ? 'border-[var(--hs-accent-border)] bg-[var(--hs-accent-soft)] text-[var(--hs-accent)] shadow-xs'
+                  ? 'border-[var(--hs-accent-border)] bg-[var(--hs-accent-soft)] text-[var(--hs-accent)]'
                   : 'border-[var(--hs-border)] bg-[var(--hs-surface)] text-[var(--hs-text-muted)] hover:border-[var(--hs-border-strong)] hover:text-[var(--hs-text)]'
               }`}
             >
-              <span>{preset.shortLabel}</span>
+              {preset.shortLabel}
             </button>
           );
         })}
@@ -295,97 +370,83 @@ console.log('Vault Ref:', result.vaultRef?.refId);`;
           className="hidden"
           onChange={(e) => handleFileUpload(e.target.files?.[0])}
         />
-        <button
-          type="button"
-          onClick={() => fileRef.current?.click()}
-          className="hs-btn-ghost ml-auto inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium"
+        <div className="ml-auto flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => fileRef.current?.click()}
+            className="hs-btn-ghost inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium"
+          >
+            <FileUp className="h-3.5 w-3.5" aria-hidden="true" /> Upload
+          </button>
+          <button
+            type="button"
+            aria-expanded={showControls}
+            aria-controls="studio-tuning-panel"
+            onClick={() => setShowControls((v) => !v)}
+            className={`hs-btn-ghost inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium whitespace-nowrap ${
+              showControls ? 'border-[var(--hs-accent-border)] text-[var(--hs-accent)]' : ''
+            }`}
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className="hidden sm:inline capitalize">{mode} · {model.label}</span>
+            <span className="sm:hidden">Tune</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Upload / API Limit Warnings */}
+      {uploadError && (
+        <div
+          role="alert"
+          className="flex items-center gap-2 rounded-xl border border-[color-mix(in_srgb,var(--hs-rose)_35%,transparent)] bg-[var(--hs-rose-soft)] px-3.5 py-2 text-xs text-[var(--hs-rose)]"
         >
-          <FileUp className="h-3.5 w-3.5" /> Upload
-        </button>
-      </div>
-
-      {/* Compact Unified KPI + Footprint Strip */}
-      <div className="flex flex-col gap-2.5">
-        <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-5">
-          <StatCard
-            compact
-            label="Before"
-            value={`${result.tokensBefore.toLocaleString()} tok`}
-            sub={`${result.bytesBefore.toLocaleString()} bytes`}
-          />
-          <StatCard
-            compact
-            label="After"
-            value={`${result.tokensAfter.toLocaleString()} tok`}
-            sub={`${retainedPct.toFixed(0)}% retained`}
-            tone="cyan"
-          />
-          <StatCard
-            compact
-            label="Reduction"
-            value={`${result.compressionPct}%`}
-            sub={`−${result.tokensSaved.toLocaleString()} tokens`}
-            tone={result.compressionPct > 0 ? 'accent' : 'neutral'}
-            icon={<Zap className="h-3.5 w-3.5 text-[var(--hs-accent)]" />}
-          />
-          <StatCard
-            compact
-            label="Router & Speed"
-            value={result.engine}
-            sub={`${result.latencyMs.toFixed(2)} ms · ${Math.round(result.detectionConfidence * 100)}% conf`}
-            icon={<Activity className="h-3.5 w-3.5 text-[var(--hs-cyan)]" />}
-          />
-          <StatCard
-            compact
-            label="Saved / 1K Calls"
-            value={formatUsd(result.estimatedSavedPer1kUsd)}
-            sub={`${formatUsd(result.estimatedSavedPer1mUsd)}/1M · ${model.label}`}
-            tone={result.estimatedSavedPer1kUsd > 0 ? 'accent' : 'neutral'}
-          />
+          <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span className="flex-1">{uploadError}</span>
+          <button
+            type="button"
+            onClick={() => setUploadError(null)}
+            className="text-[11px] font-semibold underline"
+          >
+            Dismiss
+          </button>
         </div>
+      )}
 
-        {/* Inline Footprint Meter */}
-        <div className="hs-card-flat flex flex-wrap items-center gap-3 px-3.5 py-2">
-          <div className="flex items-center gap-1.5 text-[11px] font-medium whitespace-nowrap">
-            <span className="text-[var(--hs-text-muted)]">Footprint</span>
-            <ArrowRight className="h-3 w-3 text-[var(--hs-text-dim)]" />
-            <span className="font-mono text-[var(--hs-accent)] tabular-nums">
-              {result.tokensBefore.toLocaleString()} → {result.tokensAfter.toLocaleString()}
-            </span>
-          </div>
-          <div className="flex h-2 flex-1 min-w-[140px] overflow-hidden rounded-full border border-[var(--hs-border)] bg-[var(--hs-code-bg)]">
-            <div
-              className="h-full bg-[var(--hs-cyan)] transition-all duration-300"
-              style={{ width: `${retainedPct}%` }}
-            />
-            <div
-              className="h-full bg-[var(--hs-accent)] transition-all duration-300"
-              style={{ width: `${result.compressionPct}%` }}
-            />
-          </div>
-          <div className="hidden sm:flex items-center gap-3 text-[10.5px] text-[var(--hs-text-dim)]">
-            <span className="inline-flex items-center gap-1">
-              <span className="h-2 w-2 rounded-full bg-[var(--hs-cyan)]" /> Sent {retainedPct.toFixed(0)}%
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <span className="h-2 w-2 rounded-full bg-[var(--hs-accent)]" /> Saved {result.compressionPct}%
-            </span>
-          </div>
+      {exceedsApiLimit && (
+        <div
+          role="status"
+          className="flex items-center gap-2 rounded-xl border border-[color-mix(in_srgb,var(--hs-amber)_35%,transparent)] bg-[var(--hs-amber-soft)] px-3.5 py-2 text-xs text-[var(--hs-amber)]"
+        >
+          <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>
+            Payload is {result.bytesBefore.toLocaleString()} UTF-8 bytes — works locally in your browser, but exceeds the 500,000-byte remote <code className="font-mono">/api/compress</code> limit (HTTP 413).
+          </span>
         </div>
-      </div>
+      )}
 
-      {/* Tunable Controls Bar */}
+      {/* Expandable Tuning Drawer (collapsed by default to prioritize editors) */}
       {showControls && (
-        <div className="hs-card-flat grid gap-3 p-3.5 sm:grid-cols-2 xl:grid-cols-[1.35fr_1.15fr_1.15fr_0.85fr_1.2fr]">
+        <div
+          id="studio-tuning-panel"
+          className="hs-card-flat grid grid-cols-1 gap-3 p-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[1.25fr_1.2fr_1.1fr_0.85fr_1.2fr]"
+        >
           <div className="flex flex-col gap-1 min-w-0">
-            <label className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--hs-text-dim)]">
+            <span
+              id="studio-mode-label"
+              className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--hs-text-dim)]"
+            >
               Compression Mode
-            </label>
-            <div className="grid grid-cols-3 gap-1 rounded-lg border border-[var(--hs-border)] bg-[var(--hs-code-bg)] p-0.5">
+            </span>
+            <div
+              role="group"
+              aria-labelledby="studio-mode-label"
+              className="grid grid-cols-3 gap-1 rounded-lg border border-[var(--hs-border)] bg-[var(--hs-code-bg)] p-0.5"
+            >
               {(['safe', 'balanced', 'aggressive'] as CompressionMode[]).map((m) => (
                 <button
                   key={m}
                   type="button"
+                  aria-pressed={mode === m}
                   onClick={() => onModeChange(m)}
                   className={`rounded-md px-1.5 py-1 text-[11px] font-medium capitalize whitespace-nowrap transition-colors ${
                     mode === m
@@ -399,31 +460,39 @@ console.log('Vault Ref:', result.vaultRef?.refId);`;
             </div>
           </div>
 
-          <div className="flex flex-col gap-1">
-            <label className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--hs-text-dim)]">
-              Target Model
+          <div className="flex flex-col gap-1 min-w-0">
+            <label
+              htmlFor="studio-model-select"
+              className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--hs-text-dim)]"
+            >
+              Pricing &amp; Token Profile
             </label>
             <select
+              id="studio-model-select"
               value={modelId}
               onChange={(e) => onModelChange(e.target.value)}
-              className="hs-input px-2.5 py-1.5 text-xs"
+              className="hs-input w-full px-2.5 py-1.5 text-xs"
             >
               {MODEL_CATALOG.map((m) => (
                 <option key={m.id} value={m.id}>
-                  {m.provider} · {m.label} (${m.inputPerMillion}/M)
+                  {m.provider} · {m.label} (${m.inputPerMillion}/M est.)
                 </option>
               ))}
             </select>
           </div>
 
-          <div className="flex flex-col gap-1">
-            <label className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--hs-text-dim)]">
+          <div className="flex flex-col gap-1 min-w-0">
+            <label
+              htmlFor="studio-router-select"
+              className="text-[10.5px] font-semibold uppercase tracking-wider text-[var(--hs-text-dim)]"
+            >
               Content Router
             </label>
             <select
+              id="studio-router-select"
               value={forceKind}
               onChange={(e) => onForceKindChange(e.target.value as ContentKind | 'auto')}
-              className="hs-input px-2.5 py-1.5 text-xs"
+              className="hs-input w-full px-2.5 py-1.5 text-xs"
             >
               <option value="auto">Auto ({result.contentKind.toUpperCase()})</option>
               <option value="logs">Logs (LogSift)</option>
@@ -436,16 +505,20 @@ console.log('Vault Ref:', result.vaultRef?.refId);`;
             </select>
           </div>
 
-          <div className="flex flex-col gap-1">
+          <div className="flex flex-col gap-1 min-w-0">
             <div className="flex items-center justify-between text-[10.5px]">
-              <span className="font-semibold uppercase tracking-wider text-[var(--hs-text-dim)]">
-                Budget
-              </span>
+              <label
+                htmlFor="studio-budget-range"
+                className="font-semibold uppercase tracking-wider text-[var(--hs-text-dim)]"
+              >
+                Budget Ceiling
+              </label>
               <span className="font-mono text-[var(--hs-text-muted)]">
                 {targetBudget === 0 ? 'Auto' : `${targetBudget} tok`}
               </span>
             </div>
             <input
+              id="studio-budget-range"
               type="range"
               min={0}
               max={1500}
@@ -456,7 +529,7 @@ console.log('Vault Ref:', result.vaultRef?.refId);`;
             />
           </div>
 
-          <div className="flex flex-col gap-1">
+          <div className="flex flex-col gap-1 min-w-0">
             <div className="flex items-center justify-between">
               <label
                 htmlFor="output-shaper-toggle"
@@ -472,14 +545,19 @@ console.log('Vault Ref:', result.vaultRef?.refId);`;
                 className="accent-emerald h-3.5 w-3.5"
               />
             </div>
-            <div className="grid grid-cols-3 gap-1 rounded-lg border border-[var(--hs-border)] bg-[var(--hs-code-bg)] p-0.5">
+            <div
+              role="group"
+              aria-label="Output shaper verbosity level"
+              className="grid grid-cols-3 gap-1 rounded-lg border border-[var(--hs-border)] bg-[var(--hs-code-bg)] p-0.5"
+            >
               {([1, 2, 3] as Array<1 | 2 | 3>).map((lvl) => (
                 <button
                   key={lvl}
                   type="button"
                   disabled={!outputShaper}
+                  aria-pressed={verbosityLevel === lvl && outputShaper}
                   onClick={() => onVerbosityLevelChange(lvl)}
-                  className={`rounded-md px-1.5 py-1 text-[11px] font-medium whitespace-nowrap transition-colors disabled:opacity-40 ${
+                  className={`rounded-md px-1.5 py-1 text-[11px] font-medium whitespace-nowrap transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
                     verbosityLevel === lvl && outputShaper
                       ? 'bg-[var(--hs-cyan-soft)] text-[var(--hs-cyan)] border border-[color-mix(in_srgb,var(--hs-cyan)_35%,transparent)]'
                       : 'text-[var(--hs-text-muted)]'
@@ -493,22 +571,108 @@ console.log('Vault Ref:', result.vaultRef?.refId);`;
         </div>
       )}
 
+      {/* Core Summary Bar: Before / After / Saved prominently paired with Footprint + Timing */}
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-5">
+        <StatCard
+          compact
+          label="Before (est.)"
+          value={`${result.tokensBefore.toLocaleString()} tok`}
+          sub={`${result.bytesBefore.toLocaleString()} UTF-8 bytes`}
+        />
+        <StatCard
+          compact
+          label="After (est.)"
+          value={`${result.tokensAfter.toLocaleString()} tok`}
+          sub={`${retainedPct.toFixed(0)}% of input tokens`}
+          tone="cyan"
+        />
+        <StatCard
+          compact
+          label="Estimated Saved"
+          value={`${result.compressionPct}%`}
+          sub={`−${result.tokensSaved.toLocaleString()} tok`}
+          tone={result.compressionPct > 0 ? 'accent' : 'neutral'}
+          icon={<Zap className="h-3.5 w-3.5 text-[var(--hs-accent)]" />}
+        />
+        <StatCard
+          compact
+          label={activeWarmStats ? 'Warm Median' : '1-Run Time'}
+          value={
+            activeWarmStats
+              ? `${activeWarmStats.medianMs.toFixed(2)} ms`
+              : `${result.latencyMs.toFixed(2)} ms`
+          }
+          sub={
+            activeWarmStats
+              ? `${result.engine} · p95 ${activeWarmStats.p95Ms.toFixed(2)} ms`
+              : `${result.engine} · browser`
+          }
+          icon={<Activity className="h-3.5 w-3.5 text-[var(--hs-cyan)]" />}
+        />
+        <div className="col-span-2 sm:col-span-1 min-w-0">
+          <StatCard
+            compact
+            label="Est. Saved / 1K Calls"
+            value={formatUsd(result.estimatedSavedPer1kUsd)}
+            sub={`Illustrative (${PRICING_SNAPSHOT_DATE}) · ${model.label}`}
+            tone={result.estimatedSavedPer1kUsd > 0 ? 'accent' : 'neutral'}
+          />
+        </div>
+      </div>
+
+      {/* Inline Footprint Meter + Warm Timing Control */}
+      <div className="hs-card-flat flex flex-wrap items-center gap-x-3 gap-y-2 px-3.5 py-2">
+        <div className="flex items-center gap-1.5 text-[11px] font-medium whitespace-nowrap">
+          <span className="text-[var(--hs-text-muted)]">Tokens</span>
+          <ArrowRight className="h-3 w-3 text-[var(--hs-text-dim)]" aria-hidden="true" />
+          <span className="font-mono text-[var(--hs-accent)] tabular-nums">
+            {result.tokensBefore.toLocaleString()} → {result.tokensAfter.toLocaleString()}
+          </span>
+        </div>
+        <div
+          className="flex h-2 flex-1 min-w-[120px] overflow-hidden rounded-full border border-[var(--hs-border)] bg-[var(--hs-code-bg)]"
+          role="img"
+          aria-label={`${retainedPct.toFixed(0)}% tokens retained, ${result.compressionPct}% estimated saved`}
+        >
+          <div
+            className="h-full bg-[var(--hs-cyan)] motion-safe:transition-all motion-safe:duration-300"
+            style={{ width: `${isEmpty ? 0 : retainedPct}%` }}
+          />
+          <div
+            className="h-full bg-[var(--hs-accent)] motion-safe:transition-all motion-safe:duration-300"
+            style={{ width: `${isEmpty ? 0 : result.compressionPct}%` }}
+          />
+        </div>
+        <button
+          type="button"
+          disabled={isEmpty}
+          onClick={handleMeasureWarm}
+          title="Runs 2 discarded warm-up passes plus 9 timed passes via performance.now() and shows the median. Studio's default figure is a single render pass that can include JIT/GC spikes."
+          className="hs-btn-ghost inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed"
+        >
+          <Gauge className="h-3 w-3" aria-hidden="true" />
+          {activeWarmStats ? 'Re-measure median' : 'Measure warm median'}
+        </button>
+      </div>
+
       {/* Main Workbench */}
       <div
-        className={`grid gap-3.5 ${
-          layout === 'split' ? 'xl:grid-cols-2' : 'grid-cols-1'
+        className={`grid gap-3.5 min-w-0 ${
+          layout === 'split' ? 'grid-cols-1 xl:grid-cols-2' : 'grid-cols-1'
         }`}
       >
-        {/* Input Pane (hidden only in Focus Output mode) */}
         {layout !== 'focus' && (
-          <section className="hs-card flex flex-col overflow-hidden">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--hs-border)] px-4 py-2.5">
-              <div className="flex items-center gap-2">
-                <Layers className="h-4 w-4 text-[var(--hs-text-muted)]" />
-                <h2 className="text-xs font-semibold uppercase tracking-wide text-[var(--hs-text)]">
-                  Raw Input Payload
-                </h2>
-                <Badge tone="neutral">{input.split('\n').length} lines</Badge>
+          <section className="hs-card flex min-w-0 flex-col overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--hs-border)] px-3.5 py-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <Layers className="h-4 w-4 shrink-0 text-[var(--hs-text-muted)]" aria-hidden="true" />
+                <label
+                  htmlFor="studio-raw-input"
+                  className="text-xs font-semibold uppercase tracking-wide text-[var(--hs-text)]"
+                >
+                  Raw Input
+                </label>
+                <Badge tone="neutral">{isEmpty ? 0 : input.split('\n').length} lines</Badge>
               </div>
               <div className="flex items-center gap-1.5">
                 <CopyButton
@@ -518,8 +682,12 @@ console.log('Vault Ref:', result.vaultRef?.refId);`;
                 />
                 <button
                   type="button"
-                  onClick={() => onInputChange('')}
-                  className="hs-btn-ghost px-2.5 py-1 text-xs"
+                  disabled={!input}
+                  onClick={() => {
+                    onInputChange('');
+                    setUploadError(null);
+                  }}
+                  className="hs-btn-ghost px-2.5 py-1 text-xs disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   Clear
                 </button>
@@ -534,29 +702,36 @@ console.log('Vault Ref:', result.vaultRef?.refId);`;
               }}
             >
               <textarea
+                id="studio-raw-input"
                 value={input}
                 onChange={(e) => onInputChange(e.target.value)}
                 spellCheck={false}
-                aria-label="Raw payload to compress"
-                placeholder="Paste raw JSON arrays, server logs, source code, git diffs, RAG chunks, or drop a file here..."
-                className={`hs-input hs-scroller w-full resize-none p-3 font-mono text-[12px] leading-relaxed ${
-                  layout === 'stacked' ? 'h-[260px]' : 'h-[430px]'
+                placeholder="Paste raw JSON arrays, server logs, source code, git diffs, RAG chunks, or drop a UTF-8 file here..."
+                className={`hs-input hs-scroller w-full resize-y p-3 font-mono text-[12px] leading-relaxed ${
+                  layout === 'stacked'
+                    ? 'min-h-[220px] h-[280px]'
+                    : 'min-h-[280px] h-[50vh] max-h-[560px]'
                 }`}
               />
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--hs-border)] bg-[var(--hs-surface-elevated)] px-4 py-2 text-[11px] text-[var(--hs-text-muted)]">
-              <span className="truncate">{result.detectionReason}</span>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--hs-border)] bg-[var(--hs-surface-elevated)] px-3.5 py-2 text-[11px] text-[var(--hs-text-muted)]">
+              <span className="truncate">
+                {isEmpty ? 'Waiting for input' : result.detectionReason}
+              </span>
               <span className="font-mono tabular-nums shrink-0">
-                {result.tokensBefore.toLocaleString()} tok
+                {result.tokensBefore.toLocaleString()} tok (est.)
               </span>
             </div>
           </section>
         )}
 
-        {/* Output Pane */}
-        <section className="hs-card flex flex-col overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--hs-border)] px-3.5 py-2">
-            <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="Output views">
+        <section className="hs-card flex min-w-0 flex-col overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--hs-border)] px-3 py-2">
+            <div
+              className="flex flex-wrap items-center gap-1"
+              role="tablist"
+              aria-label="Compression output views"
+            >
               {(
                 [
                   { id: 'output', label: 'Compressed' },
@@ -567,11 +742,13 @@ console.log('Vault Ref:', result.vaultRef?.refId);`;
               ).map((tab) => (
                 <button
                   key={tab.id}
+                  id={`tab-${tab.id}`}
                   type="button"
                   role="tab"
                   aria-selected={outputTab === tab.id}
+                  aria-controls={`panel-${tab.id}`}
                   onClick={() => setOutputTab(tab.id)}
-                  className={`rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                  className={`rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                     outputTab === tab.id
                       ? 'bg-[var(--hs-accent-soft)] text-[var(--hs-accent)] border border-[var(--hs-accent-border)]'
                       : 'border border-transparent text-[var(--hs-text-muted)] hover:bg-[var(--hs-surface-hover)] hover:text-[var(--hs-text)]'
@@ -583,187 +760,227 @@ console.log('Vault Ref:', result.vaultRef?.refId);`;
             </div>
 
             <div className="flex items-center gap-1.5">
+              {layout === 'focus' && (
+                <button
+                  type="button"
+                  onClick={() => setLayout('split')}
+                  className="hs-btn-ghost px-2 py-1 text-xs whitespace-nowrap"
+                >
+                  Show input
+                </button>
+              )}
               <CopyButton
                 value={result.compressed}
                 label="Copy"
+                disabled={isEmpty}
                 onCopied={() => onToast(`Copied compressed output (−${result.compressionPct}%)`)}
               />
               <button
                 type="button"
+                disabled={isEmpty}
                 onClick={handleDownload}
-                className="hs-btn-ghost inline-flex items-center gap-1 px-2 py-1 text-xs"
+                className="hs-btn-ghost inline-flex items-center gap-1 px-2 py-1 text-xs disabled:opacity-40 disabled:cursor-not-allowed"
+                aria-label="Download compressed payload"
                 title="Download compressed payload"
               >
-                <Download className="h-3.5 w-3.5" />
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             </div>
           </div>
 
           <div
+            id={`panel-${outputTab}`}
+            role="tabpanel"
+            aria-labelledby={`tab-${outputTab}`}
             className={`hs-scroller overflow-auto p-3 ${
-              layout === 'focus' ? 'h-[540px]' : layout === 'stacked' ? 'h-[320px]' : 'h-[450px]'
+              layout === 'focus'
+                ? 'min-h-[340px] h-[60vh] max-h-[680px]'
+                : layout === 'stacked'
+                  ? 'min-h-[240px] h-[340px]'
+                  : 'min-h-[280px] h-[calc(50vh+20px)] max-h-[580px]'
             }`}
           >
-            {outputTab === 'output' && (
-              <div className="flex flex-col gap-2.5">
-                {result.skippedReason && (
-                  <div className="rounded-lg border border-[var(--hs-border)] bg-[var(--hs-surface-elevated)] px-3 py-2 text-xs text-[var(--hs-text-muted)]">
-                    <strong className="text-[var(--hs-text)]">Unmodified (safe):</strong>{' '}
-                    {result.skippedReason}
+            {isEmpty ? (
+              <div className="flex h-full min-h-[200px] flex-col items-center justify-center gap-2 text-center text-xs text-[var(--hs-text-muted)]">
+                <Layers className="h-8 w-8 opacity-40" aria-hidden="true" />
+                <p className="font-medium text-[var(--hs-text)]">No payload to compress</p>
+                <p className="max-w-xs">
+                  Paste text into Raw Input, upload a file, or select a preset above to run the local engine.
+                </p>
+              </div>
+            ) : (
+              <>
+                {outputTab === 'output' && (
+                  <div className="flex flex-col gap-2.5">
+                    {result.skippedReason && (
+                      <div className="rounded-lg border border-[var(--hs-border)] bg-[var(--hs-surface-elevated)] px-3 py-2 text-xs text-[var(--hs-text-muted)]">
+                        <strong className="text-[var(--hs-text)]">Unmodified (safe):</strong>{' '}
+                        {result.skippedReason}
+                      </div>
+                    )}
+                    <pre className="rounded-lg border border-[var(--hs-border)] bg-[var(--hs-code-bg)] p-3 font-mono text-[12px] leading-relaxed text-[var(--hs-text)] whitespace-pre-wrap break-words">
+                      {result.compressed}
+                    </pre>
+                    {result.outputShaper.enabled && (
+                      <div className="rounded-lg border border-[color-mix(in_srgb,var(--hs-cyan)_30%,transparent)] bg-[var(--hs-cyan-soft)] p-3 text-xs">
+                        <div className="mb-1 flex flex-wrap items-center justify-between gap-2 font-semibold text-[var(--hs-cyan)]">
+                          <span>Output Shaper Tail (L{result.outputShaper.level} · Cache-Safe)</span>
+                          <span className="font-mono text-[11px]">
+                            est. −{result.outputShaper.estimatedReductionPct[0]}% to{' '}
+                            {result.outputShaper.estimatedReductionPct[1]}% output
+                          </span>
+                        </div>
+                        <p className="font-mono text-[11px] text-[var(--hs-text)]">
+                          {result.outputShaper.appendedInstruction}
+                        </p>
+                      </div>
+                    )}
                   </div>
                 )}
-                <pre className="rounded-lg border border-[var(--hs-border)] bg-[var(--hs-code-bg)] p-3 font-mono text-[12px] leading-relaxed text-[var(--hs-text)] whitespace-pre-wrap break-words">
-                  {result.compressed}
-                </pre>
-                {result.outputShaper.enabled && (
-                  <div className="rounded-lg border border-[color-mix(in_srgb,var(--hs-cyan)_30%,transparent)] bg-[var(--hs-cyan-soft)] p-3 text-xs">
-                    <div className="mb-1 flex flex-wrap items-center justify-between gap-2 font-semibold text-[var(--hs-cyan)]">
-                      <span>Output Shaper Tail (L{result.outputShaper.level} · Cache-Safe)</span>
-                      <span className="font-mono text-[11px]">
-                        est. −{result.outputShaper.estimatedReductionPct[0]}% to{' '}
-                        {result.outputShaper.estimatedReductionPct[1]}% output
+
+                {outputTab === 'diff' && (
+                  <div className="flex flex-col gap-2">
+                    <div className="flex flex-wrap items-center gap-3 rounded-lg border border-[var(--hs-border)] bg-[var(--hs-surface-elevated)] px-3 py-1.5 text-[10.5px] text-[var(--hs-text-muted)]">
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="h-2.5 w-1 rounded-full bg-[var(--hs-rose)]" aria-hidden="true" /> Critical / Error (verbatim)
+                      </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="h-2.5 w-1 rounded-full bg-[var(--hs-accent)]" aria-hidden="true" /> Folded Summary Template
+                      </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="h-2.5 w-1 rounded-full bg-[var(--hs-text-dim)]" aria-hidden="true" /> Kept Context
                       </span>
                     </div>
-                    <p className="font-mono text-[11px] text-[var(--hs-text)]">
-                      {result.outputShaper.appendedInstruction}
-                    </p>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {outputTab === 'diff' && (
-              <div className="flex flex-col gap-2">
-                <div className="flex flex-wrap items-center gap-3 rounded-lg border border-[var(--hs-border)] bg-[var(--hs-surface-elevated)] px-3 py-1.5 text-[10.5px] text-[var(--hs-text-muted)]">
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="h-2.5 w-1 rounded-full bg-[var(--hs-rose)]" /> Critical / Error (verbatim)
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="h-2.5 w-1 rounded-full bg-[var(--hs-accent)]" /> Folded Summary Template
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="h-2.5 w-1 rounded-full bg-[var(--hs-text-dim)]" /> Kept Context
-                  </span>
-                </div>
-                <div className="overflow-hidden rounded-lg border border-[var(--hs-border)] bg-[var(--hs-code-bg)] font-mono text-[11.5px] leading-relaxed">
-                  {diffLines.map((row) => (
-                    <div
-                      key={row.num}
-                      className={`flex gap-3 px-2.5 py-0.5 whitespace-pre-wrap break-words ${
-                        row.isCritical
-                          ? 'border-l-2 border-[var(--hs-rose)] bg-[var(--hs-rose-soft)] text-[var(--hs-text)]'
-                          : row.isMeta
-                            ? 'border-l-2 border-[var(--hs-accent)] bg-[var(--hs-accent-soft)] text-[var(--hs-accent)]'
-                            : 'border-l-2 border-transparent text-[var(--hs-text)]'
-                      }`}
-                    >
-                      <span className="w-7 shrink-0 select-none text-right text-[var(--hs-text-dim)] opacity-70 tabular-nums">
-                        {row.num}
-                      </span>
-                      <span className="min-w-0 flex-1">{row.line || ' '}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {outputTab === 'signals' && (
-              <div className="flex flex-col gap-2">
-                {result.preservedSignals.length === 0 ? (
-                  <div className="flex h-64 flex-col items-center justify-center gap-2 text-center text-xs text-[var(--hs-text-muted)]">
-                    <ShieldCheck className="h-8 w-8 opacity-40" />
-                    <p>No folded signals required annotation for this payload.</p>
-                  </div>
-                ) : (
-                  result.preservedSignals.map((sig, idx) => (
-                    <div key={`${sig.label}-${idx}`} className="hs-panel flex flex-col gap-1.5 p-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <Badge tone={signalTone(sig.kind)}>{sig.kind.toUpperCase()}</Badge>
-                        <span className="text-[11px] font-medium text-[var(--hs-text-muted)]">
-                          {sig.label}
-                        </span>
-                      </div>
-                      <code className="block truncate rounded bg-[var(--hs-code-bg)] px-2 py-1 text-[11px] text-[var(--hs-text)]">
-                        {sig.excerpt}
-                      </code>
-                    </div>
-                  ))
-                )}
-              </div>
-            )}
-
-            {outputTab === 'trace' && (
-              <div className="flex flex-col gap-2">
-                {result.stages.map((st, idx) => (
-                  <div key={st.stage} className="hs-panel flex flex-col gap-1.5 p-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[var(--hs-surface-hover)] font-mono text-[10px] font-bold text-[var(--hs-text)]">
-                          {idx + 1}
-                        </span>
-                        <span className="text-xs font-semibold text-[var(--hs-text)]">{st.stage}</span>
-                        <Badge tone="neutral">{st.engine}</Badge>
-                      </div>
-                      <div className="flex items-center gap-2 font-mono text-[11px]">
-                        <span className="text-[var(--hs-text-dim)]">{st.durationMs.toFixed(2)} ms</span>
-                        <Badge
-                          tone={
-                            st.status === 'warning'
-                              ? 'amber'
-                              : st.status === 'skipped'
-                                ? 'neutral'
-                                : 'accent'
-                          }
+                    <div className="overflow-hidden rounded-lg border border-[var(--hs-border)] bg-[var(--hs-code-bg)] font-mono text-[11.5px] leading-relaxed">
+                      {diffLines.map((row) => (
+                        <div
+                          key={row.num}
+                          className={`flex gap-3 px-2.5 py-0.5 whitespace-pre-wrap break-words ${
+                            row.isCritical
+                              ? 'border-l-2 border-[var(--hs-rose)] bg-[var(--hs-rose-soft)] text-[var(--hs-text)]'
+                              : row.isMeta
+                                ? 'border-l-2 border-[var(--hs-accent)] bg-[var(--hs-accent-soft)] text-[var(--hs-accent)]'
+                                : 'border-l-2 border-transparent text-[var(--hs-text)]'
+                          }`}
                         >
-                          {st.deltaTokens < 0
-                            ? `${st.deltaTokens} tok`
-                            : st.deltaTokens > 0
-                              ? `+${st.deltaTokens} tok`
-                              : st.status}
-                        </Badge>
-                      </div>
+                          <span className="w-7 shrink-0 select-none text-right text-[var(--hs-text-dim)] opacity-80 tabular-nums">
+                            {row.num}
+                          </span>
+                          <span className="min-w-0 flex-1">{row.line || ' '}</span>
+                        </div>
+                      ))}
                     </div>
-                    <p className="text-xs text-[var(--hs-text-muted)]">{st.detail}</p>
+                    {diffTruncatedCount > 0 && (
+                      <p className="text-[11px] text-[var(--hs-text-muted)]">
+                        Showing first {DIFF_LINE_CAP} of {allCompressedLines.length} lines. Switch to Compressed view or download to inspect the full output.
+                      </p>
+                    )}
                   </div>
-                ))}
-              </div>
+                )}
+
+                {outputTab === 'signals' && (
+                  <div className="flex flex-col gap-2">
+                    {result.preservedSignals.length === 0 ? (
+                      <div className="flex h-48 flex-col items-center justify-center gap-2 text-center text-xs text-[var(--hs-text-muted)]">
+                        <ShieldCheck className="h-8 w-8 opacity-40" aria-hidden="true" />
+                        <p>No folded signals required annotation for this payload.</p>
+                      </div>
+                    ) : (
+                      result.preservedSignals.map((sig, idx) => (
+                        <div key={`${sig.label}-${idx}`} className="hs-panel flex flex-col gap-1.5 p-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <Badge tone={signalTone(sig.kind)}>{sig.kind.toUpperCase()}</Badge>
+                            <span className="text-[11px] font-medium text-[var(--hs-text-muted)]">
+                              {sig.label}
+                            </span>
+                          </div>
+                          <code className="block truncate rounded bg-[var(--hs-code-bg)] px-2 py-1 text-[11px] text-[var(--hs-text)]">
+                            {sig.excerpt}
+                          </code>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                )}
+
+                {outputTab === 'trace' && (
+                  <div className="flex flex-col gap-2">
+                    <p className="text-[11px] text-[var(--hs-text-muted)]">
+                      Per-stage single-run browser timings (subject to JS JIT warm-up &amp; GC). Use “Measure warm median” above for repeatable numbers.
+                    </p>
+                    {result.stages.map((st, idx) => (
+                      <div key={st.stage} className="hs-panel flex flex-col gap-1.5 p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[var(--hs-surface-hover)] font-mono text-[10px] font-bold text-[var(--hs-text)]">
+                              {idx + 1}
+                            </span>
+                            <span className="text-xs font-semibold text-[var(--hs-text)]">{st.stage}</span>
+                            <Badge tone="neutral">{st.engine}</Badge>
+                          </div>
+                          <div className="flex items-center gap-2 font-mono text-[11px]">
+                            <span className="text-[var(--hs-text-dim)]">{st.durationMs.toFixed(2)} ms</span>
+                            <Badge
+                              tone={
+                                st.status === 'warning'
+                                  ? 'amber'
+                                  : st.status === 'skipped'
+                                    ? 'neutral'
+                                    : 'accent'
+                              }
+                            >
+                              {st.deltaTokens < 0
+                                ? `${st.deltaTokens} tok`
+                                : st.deltaTokens > 0
+                                  ? `+${st.deltaTokens} tok`
+                                  : st.status}
+                            </Badge>
+                          </div>
+                        </div>
+                        <p className="text-xs text-[var(--hs-text-muted)]">{st.detail}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </>
             )}
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--hs-border)] bg-[var(--hs-surface-elevated)] px-4 py-2 text-[11px] text-[var(--hs-text-muted)]">
-            <div className="flex items-center gap-2">
-              {result.vaultRef ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--hs-border)] bg-[var(--hs-surface-elevated)] px-3.5 py-2 text-[11px] text-[var(--hs-text-muted)]">
+            <div className="flex items-center gap-2 min-w-0">
+              {result.vaultRef && !isEmpty ? (
                 <button
                   type="button"
                   onClick={() => onOpenVault(result.vaultRef!.refId)}
-                  className="inline-flex items-center gap-1 font-mono text-[var(--hs-cyan)] hover:underline"
+                  className="inline-flex items-center gap-1 font-mono text-[var(--hs-cyan)] hover:underline truncate"
                 >
-                  <Database className="h-3 w-3" /> Vault: {result.vaultRef.refId}
+                  <Database className="h-3 w-3 shrink-0" aria-hidden="true" /> Local Vault: {result.vaultRef.refId}
                 </button>
               ) : (
-                <span>Vault: unmodified</span>
+                <span>Local Vault: unmodified</span>
               )}
             </div>
-            <span className="font-mono tabular-nums">
-              {result.tokensAfter.toLocaleString()} tok · {result.latencyMs.toFixed(2)} ms
+            <span className="font-mono tabular-nums shrink-0">
+              {result.tokensAfter.toLocaleString()} tok · {activeWarmStats ? `${activeWarmStats.medianMs.toFixed(2)} ms median` : `${result.latencyMs.toFixed(2)} ms`}
             </span>
           </div>
         </section>
       </div>
 
       {/* Integration Snippet Bar */}
-      <div className="hs-card-flat overflow-hidden">
+      <div className="hs-card-flat overflow-hidden min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--hs-border)] px-4 py-2">
-          <div className="flex items-center gap-2">
-            <Terminal className="h-4 w-4 text-[var(--hs-accent)]" />
+          <div className="flex flex-wrap items-center gap-2">
+            <Terminal className="h-4 w-4 text-[var(--hs-accent)]" aria-hidden="true" />
             <span className="text-xs font-semibold text-[var(--hs-text)]">
               Call via API, SDK, or MCP
             </span>
-            <div className="ml-1 flex items-center gap-1">
+            <div className="flex items-center gap-1" role="group" aria-label="Snippet language">
               {(['curl', 'ts', 'mcp'] as SnippetTab[]).map((t) => (
                 <button
                   key={t}
                   type="button"
+                  aria-pressed={snippetTab === t}
                   onClick={() => setSnippetTab(t)}
                   className={`rounded px-2 py-0.5 font-mono text-[11px] uppercase transition-colors ${
                     snippetTab === t

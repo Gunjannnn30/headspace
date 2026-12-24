@@ -5,28 +5,36 @@ function generateSreLogs(): string {
   const routes = ['/v2/sessions', '/v2/orders', '/v2/health', '/v2/invoices', '/v2/catalog'];
   const lines: string[] = [];
 
+  // Advance from a single UTC epoch so every emitted timestamp is strictly monotonic.
+  let epochMs = Date.UTC(2026, 11, 24, 2, 0, 0, 114);
+  const iso = (ms: number) => new Date(ms).toISOString();
+
   for (let i = 0; i < 65; i++) {
-    const min = String(Math.floor(i / 6)).padStart(2, '0');
-    const sec = String((i * 7) % 60).padStart(2, '0');
+    if (i > 0) {
+      epochMs += 7_000 + (i % 5) * 350;
+    }
     const svc = services[i % services.length];
     const route = routes[i % routes.length];
     const latency = 18 + (i % 14);
     lines.push(
-      `2026-12-24T02:${min}:${sec}.114Z INFO [${svc}] request completed method=GET route=${route} status=200 latency=${latency}ms pod=prod-eu-${(i % 4) + 1}`
+      `${iso(epochMs)} INFO [${svc}] request completed method=GET route=${route} status=200 latency=${latency}ms pod=prod-eu-${(i % 4) + 1}`
     );
     if (i % 3 === 0) {
+      epochMs += 91;
       lines.push(
-        `2026-12-24T02:${min}:${sec}.205Z DEBUG [cache-layer] redis hit key=session:pool:${i % 9} ttl=299s`
+        `${iso(epochMs)} DEBUG [cache-layer] redis hit key=session:pool:${i % 9} ttl=299s`
       );
     }
     if (i === 42) {
+      epochMs += 204;
       lines.push(
-        `2026-12-24T02:${min}:${sec}.409Z WARN [db-pool] primary replica saturation at 89% active_conns=94/100`
+        `${iso(epochMs)} WARN [db-pool] primary replica saturation at 89% active_conns=94/100`
       );
     }
     if (i === 51) {
+      epochMs += 473;
       lines.push(
-        `2026-12-24T02:${min}:${sec}.882Z FATAL [billing-svc] UnhandledPanic: PostgreSQL connection pool exhausted during invoice commit tx=inv_994812`
+        `${iso(epochMs)} FATAL [billing-svc] UnhandledPanic: PostgreSQL connection pool exhausted during invoice commit tx=inv_994812`
       );
       lines.push(`    at PostgresPool.acquire (src/db/pool.ts:184:15)`);
       lines.push(`    at InvoiceService.finalizeCommit (src/billing/invoice.ts:92:28)`);
@@ -35,10 +43,11 @@ function generateSreLogs(): string {
     }
   }
 
-  for (let i = 65; i < 82; i++) {
-    const sec = String((i * 5) % 60).padStart(2, '0');
+  // Recovery health-check burst continues monotonically forward after the main loop.
+  for (let i = 0; i < 17; i++) {
+    epochMs += 5_000;
     lines.push(
-      `2026-12-24T02:11:${sec}.002Z INFO [api-gateway] request completed method=GET route=/v2/health status=200 latency=4ms pod=prod-eu-1`
+      `${iso(epochMs)} INFO [api-gateway] request completed method=GET route=/v2/health status=200 latency=4ms pod=prod-eu-1`
     );
   }
 
@@ -245,7 +254,7 @@ export const PRESET_SCENARIOS: PresetScenario[] = [
     id: 'sre-logs',
     title: 'SRE Incident Logs',
     shortLabel: 'SRE Logs',
-    description: '82 noisy INFO/DEBUG lines with a buried FATAL PostgreSQL pool panic & stack trace.',
+    description: '110-line monotonic incident log (INFO/DEBUG bursts, 1 WARN, 1 FATAL + stack trace).',
     expectedKind: 'logs',
     badge: 'LogSift',
     systemPrompt:
@@ -293,7 +302,7 @@ export const PRESET_SCENARIOS: PresetScenario[] = [
     id: 'rag-chunks',
     title: 'RAG Knowledge Chunks',
     shortLabel: 'RAG Chunks',
-    description: '5 retrieved vector-search chunks where 3 overlap heavily via 3-gram Jaccard similarity.',
+    description: '5 retrieved vector-search chunks where 3 overlap heavily via unigram + bigram Jaccard similarity.',
     expectedKind: 'rag',
     badge: 'ChunkDedup',
     systemPrompt:

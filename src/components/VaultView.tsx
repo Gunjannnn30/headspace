@@ -1,15 +1,16 @@
 import { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   CheckCircle2,
   Database,
   RefreshCw,
   Search,
   ShieldCheck,
-  Trash2,
 } from 'lucide-react';
 import { computeFingerprint } from '../engine';
 import type { VaultEntry } from '../engine';
-import { Badge, CopyButton } from './UiPrimitives';
+import { formatBytes } from '../utils/storage';
+import { Badge, ConfirmDeleteButton, CopyButton } from './UiPrimitives';
 
 interface VaultViewProps {
   entries: VaultEntry[];
@@ -17,6 +18,8 @@ interface VaultViewProps {
   onSelectRefId: (id: string | null) => void;
   onDeleteEntry: (id: string) => void;
   onClearAll: () => void;
+  storageBytes: number;
+  storageWarning: string | null;
 }
 
 export function VaultView({
@@ -25,6 +28,8 @@ export function VaultView({
   onSelectRefId,
   onDeleteEntry,
   onClearAll,
+  storageBytes,
+  storageWarning,
 }: VaultViewProps) {
   const [query, setQuery] = useState('');
   const [simulatedCall, setSimulatedCall] = useState(false);
@@ -37,6 +42,7 @@ export function VaultView({
         e.refId.toLowerCase().includes(q) ||
         e.contentKind.toLowerCase().includes(q) ||
         e.engine.toLowerCase().includes(q) ||
+        (e.label ?? '').toLowerCase().includes(q) ||
         e.original.toLowerCase().includes(q)
     );
   }, [entries, query]);
@@ -58,7 +64,8 @@ export function VaultView({
             checksum: active.checksum,
             originalBytes: active.originalBytes,
             originalTokens: active.originalTokens,
-            contentPreview: active.original.slice(0, 260) + (active.original.length > 260 ? '…' : ''),
+            contentPreview:
+              active.original.slice(0, 260) + (active.original.length > 260 ? '…' : ''),
           },
         },
         null,
@@ -67,57 +74,93 @@ export function VaultView({
     : '';
 
   return (
-    <div className="hs-fade-in flex flex-col gap-5">
+    <div className="hs-fade-in flex flex-col gap-4 min-w-0">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <Badge tone="cyan" className="mb-2">
-            <Database className="h-3 w-3" /> Compress · Cache · Retrieve (CCR)
-          </Badge>
+        <div className="min-w-0">
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            <Badge tone="cyan">
+              <Database className="h-3 w-3" aria-hidden="true" /> Local Browser CCR Store
+            </Badge>
+            <Badge tone="neutral">{formatBytes(storageBytes)} in localStorage</Badge>
+          </div>
           <h1 className="text-2xl font-bold tracking-tight text-[var(--hs-text)]">
             Reversible Vault
           </h1>
           <p className="mt-1 max-w-2xl text-sm text-[var(--hs-text-muted)]">
-            Every compressed payload is indexed locally under a deterministic content-addressed key.
-            Nothing is permanently destroyed — models can retrieve exact originals on demand.
+            Snapshots are stored <strong>only in this browser’s <code className="font-mono">localStorage</code></strong>{' '}
+            (max 25 entries, never uploaded; oldest entries are evicted if storage quota fills).
+            Deleting removes entries from this device permanently.
           </p>
         </div>
 
         {entries.length > 0 && (
-          <button
-            type="button"
-            onClick={onClearAll}
-            className="hs-btn-ghost inline-flex items-center gap-1.5 px-3 py-2 text-xs text-[var(--hs-rose)]"
-          >
-            <Trash2 className="h-3.5 w-3.5" /> Purge Vault ({entries.length})
-          </button>
+          <ConfirmDeleteButton
+            label={`Purge Vault (${entries.length})`}
+            confirmLabel="Click again to purge"
+            onConfirm={onClearAll}
+            className="shrink-0 px-3 py-2"
+          />
         )}
       </div>
 
+      {storageWarning && (
+        <div
+          role="alert"
+          className="flex items-center gap-2 rounded-xl border border-[color-mix(in_srgb,var(--hs-amber)_35%,transparent)] bg-[var(--hs-amber-soft)] px-3.5 py-2 text-xs text-[var(--hs-amber)]"
+        >
+          <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{storageWarning}</span>
+        </div>
+      )}
+
       {/* Search Bar */}
       <div className="relative">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--hs-text-dim)]" />
+        <label htmlFor="vault-search" className="sr-only">
+          Search local vault snapshots
+        </label>
+        <Search
+          className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--hs-text-dim)]"
+          aria-hidden="true"
+        />
         <input
+          id="vault-search"
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search by ref ID (hs_...), engine, content kind, or text inside original..."
+          placeholder="Search by ref ID (hs_...), label, engine, content kind, or payload text..."
           className="hs-input w-full py-2.5 pl-9 pr-4 text-sm"
         />
       </div>
 
-      {filtered.length === 0 ? (
-        <div className="hs-card flex flex-col items-center justify-center gap-2 p-12 text-center">
-          <Database className="h-10 w-10 text-[var(--hs-text-dim)] opacity-40" />
-          <h2 className="text-sm font-semibold text-[var(--hs-text)]">No Vault snapshots found</h2>
+      {entries.length === 0 ? (
+        <div className="hs-card flex flex-col items-center justify-center gap-2 p-10 text-center">
+          <Database className="h-10 w-10 text-[var(--hs-text-dim)] opacity-40" aria-hidden="true" />
+          <h2 className="text-sm font-semibold text-[var(--hs-text)]">Your local Vault is empty</h2>
           <p className="max-w-md text-xs text-[var(--hs-text-muted)]">
-            Compress a payload in the Studio tab to automatically index its unmodified original and
-            generate a deterministic <code className="font-mono">hs_...</code> reference ID.
+            Open Compression Studio and click <strong>Log Run</strong> or the{' '}
+            <code className="font-mono">Local Vault: hs_…</code> link beneath the output to save an
+            unmodified original snapshot here.
           </p>
         </div>
+      ) : filtered.length === 0 ? (
+        <div className="hs-card flex flex-col items-center justify-center gap-2 p-10 text-center">
+          <Search className="h-8 w-8 text-[var(--hs-text-dim)] opacity-40" aria-hidden="true" />
+          <h2 className="text-sm font-semibold text-[var(--hs-text)]">No matching snapshots</h2>
+          <p className="text-xs text-[var(--hs-text-muted)]">
+            No vault entries matched “{query}”.
+          </p>
+          <button
+            type="button"
+            onClick={() => setQuery('')}
+            className="hs-btn-ghost mt-1 px-3 py-1.5 text-xs"
+          >
+            Clear search
+          </button>
+        </div>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-12">
+        <div className="grid gap-4 lg:grid-cols-12 min-w-0">
           {/* Entry List */}
-          <div className="flex flex-col gap-2 lg:col-span-4">
+          <div className="flex flex-col gap-2 lg:col-span-4 min-w-0" role="list" aria-label="Vault snapshots">
             {filtered.map((entry) => {
               const isSelected = active?.refId === entry.refId;
               const savedPct =
@@ -128,6 +171,8 @@ export function VaultView({
                 <button
                   key={entry.refId}
                   type="button"
+                  role="listitem"
+                  aria-pressed={isSelected}
                   onClick={() => {
                     onSelectRefId(entry.refId);
                     setSimulatedCall(false);
@@ -139,17 +184,22 @@ export function VaultView({
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-xs font-semibold text-[var(--hs-cyan)]">
+                    <span className="font-mono text-xs font-semibold text-[var(--hs-cyan)] truncate">
                       {entry.refId}
                     </span>
-                    <Badge tone="accent">−{savedPct}%</Badge>
+                    <Badge tone="accent">−{savedPct}% bytes</Badge>
                   </div>
-                  <div className="flex items-center gap-2 text-[11px] text-[var(--hs-text-muted)]">
+                  {entry.label && (
+                    <div className="text-xs font-medium text-[var(--hs-text)] truncate">
+                      {entry.label}
+                    </div>
+                  )}
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--hs-text-muted)]">
                     <span className="capitalize">{entry.contentKind}</span>
                     <span>·</span>
                     <span>{entry.engine}</span>
                     <span>·</span>
-                    <span className="tabular-nums">{entry.originalTokens.toLocaleString()} tok</span>
+                    <span className="tabular-nums">{entry.originalTokens.toLocaleString()} tok (est.)</span>
                   </div>
                   <div className="text-[10px] text-[var(--hs-text-dim)]">
                     {new Date(entry.createdAt).toLocaleString()}
@@ -161,48 +211,58 @@ export function VaultView({
 
           {/* Detail Inspector */}
           {active && (
-            <div className="hs-card flex flex-col gap-4 p-5 lg:col-span-8">
+            <div className="hs-card flex min-w-0 flex-col gap-4 p-4 sm:p-5 lg:col-span-8">
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--hs-border)] pb-4">
-                <div>
+                <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <h2 className="font-mono text-base font-bold text-[var(--hs-text)]">
                       {active.refId}
                     </h2>
                     <Badge tone={checksumOk ? 'accent' : 'rose'}>
-                      <ShieldCheck className="h-3 w-3" />
+                      <ShieldCheck className="h-3 w-3" aria-hidden="true" />
                       {checksumOk ? 'Integrity Verified' : 'Checksum Mismatch'}
                     </Badge>
+                    <Badge
+                      tone={
+                        Date.now() - Date.parse(active.createdAt) > active.ttlSeconds * 1000
+                          ? 'amber'
+                          : 'neutral'
+                      }
+                    >
+                      {Date.now() - Date.parse(active.createdAt) > active.ttlSeconds * 1000
+                        ? 'TTL Expired'
+                        : 'TTL Active'}
+                    </Badge>
                   </div>
-                  <p className="mt-1 font-mono text-[11px] text-[var(--hs-text-dim)]">
-                    Fingerprint: {active.checksum} · TTL: {active.ttlSeconds}s · {active.originalBytes.toLocaleString()} bytes original
+                  <p className="mt-1 break-all font-mono text-[11px] text-[var(--hs-text-dim)]">
+                    Fingerprint: {active.checksum} · TTL metadata: {active.ttlSeconds}s ·{' '}
+                    {active.originalBytes.toLocaleString()} UTF-8 bytes
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     onClick={() => setSimulatedCall((v) => !v)}
-                    className="hs-btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs"
+                    className="hs-btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs whitespace-nowrap"
                   >
-                    <RefreshCw className="h-3.5 w-3.5" />
+                    <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                     {simulatedCall ? 'Show Original' : 'Simulate Retrieve Tool'}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => onDeleteEntry(active.refId)}
-                    className="hs-btn-ghost p-1.5 text-[var(--hs-rose)]"
-                    title="Delete snapshot"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
+                  <ConfirmDeleteButton
+                    confirmLabel="Delete?"
+                    ariaLabel={`Delete snapshot ${active.refId}`}
+                    onConfirm={() => onDeleteEntry(active.refId)}
+                  />
                 </div>
               </div>
 
               {simulatedCall ? (
                 <div className="flex flex-col gap-2">
-                  <div className="flex items-center justify-between text-xs">
+                  <div className="flex items-center justify-between gap-2 text-xs">
                     <span className="inline-flex items-center gap-1.5 font-medium text-[var(--hs-accent)]">
-                      <CheckCircle2 className="h-4 w-4" /> Simulated MCP Tool Round-Trip
+                      <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      Simulated MCP Tool Round-Trip (local preview)
                     </span>
                     <CopyButton value={retrievePayload} label="Copy JSON" />
                   </div>
@@ -212,7 +272,7 @@ export function VaultView({
                 </div>
               ) : (
                 <div className="flex flex-col gap-2">
-                  <div className="flex items-center justify-between text-xs">
+                  <div className="flex items-center justify-between gap-2 text-xs">
                     <span className="font-medium text-[var(--hs-text-muted)]">
                       Restored Unmodified Original Payload
                     </span>

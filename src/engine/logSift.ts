@@ -22,14 +22,40 @@ function extractTimestamp(line: string): string | null {
   return m ? m[1] : null;
 }
 
+/**
+ * Compares two extracted timestamp strings chronologically when parseable,
+ * falling back to lexical order for time-only stamps (HH:MM:SS).
+ */
+function compareTimestamps(a: string, b: string): number {
+  const pa = Date.parse(a);
+  const pb = Date.parse(b);
+  if (Number.isFinite(pa) && Number.isFinite(pb)) {
+    return pa - pb;
+  }
+  return a.localeCompare(b);
+}
+
 interface LogGroup {
   template: string;
   sampleLine: string;
   count: number;
-  firstTs: string | null;
-  lastTs: string | null;
+  minTs: string | null;
+  maxTs: string | null;
   firstLine: number;
   lastLine: number;
+}
+
+function updateRange(
+  group: { minTs: string | null; maxTs: string | null },
+  ts: string | null
+): void {
+  if (!ts) return;
+  if (!group.minTs || compareTimestamps(ts, group.minTs) < 0) {
+    group.minTs = ts;
+  }
+  if (!group.maxTs || compareTimestamps(ts, group.maxTs) > 0) {
+    group.maxTs = ts;
+  }
 }
 
 function runJsonlLogSift(lines: string[], mode: CompressionMode): EngineSubResult | null {
@@ -50,12 +76,26 @@ function runJsonlLogSift(lines: string[], mode: CompressionMode): EngineSubResul
 
   const kept: string[] = [];
   const signals: PreservedSignal[] = [];
-  const counts = new Map<string, { count: number; sample: string; firstTs: string; lastTs: string }>();
+  const counts = new Map<
+    string,
+    { count: number; sample: string; minTs: string | null; maxTs: string | null }
+  >();
+  let prevGlobalTs: string | null = null;
+  let outOfOrderCount = 0;
 
   for (const entry of parsed) {
     const lvl = String(entry.obj.level ?? entry.obj.severity ?? '').toUpperCase();
     const msg = String(entry.obj.msg ?? entry.obj.message ?? '');
-    const ts = String(entry.obj.ts ?? entry.obj.timestamp ?? entry.obj.time ?? '');
+    const tsRaw = String(entry.obj.ts ?? entry.obj.timestamp ?? entry.obj.time ?? '').trim();
+    const ts = tsRaw || null;
+
+    if (ts) {
+      if (prevGlobalTs && compareTimestamps(ts, prevGlobalTs) < 0) {
+        outOfOrderCount++;
+      }
+      prevGlobalTs = ts;
+    }
+
     const isCritical = CRITICAL_RE.test(lvl) || CRITICAL_RE.test(msg);
     const isError = ERROR_RE.test(lvl) || ERROR_RE.test(msg);
     const isWarn = WARN_RE.test(lvl) || WARN_RE.test(msg);
@@ -73,21 +113,30 @@ function runJsonlLogSift(lines: string[], mode: CompressionMode): EngineSubResul
       const prev = counts.get(key);
       if (prev) {
         prev.count++;
-        prev.lastTs = ts || prev.lastTs;
+        updateRange(prev, ts);
       } else {
-        counts.set(key, { count: 1, sample: entry.line, firstTs: ts, lastTs: ts });
+        counts.set(key, { count: 1, sample: entry.line, minTs: ts, maxTs: ts });
       }
     }
   }
 
   const out: string[] = [];
+  if (outOfOrderCount > 0) {
+    out.push(
+      `# [Timestamp Notice] Detected ${outOfOrderCount} backward timestamp step(s) in input; summary ranges show true min → max.`
+    );
+  }
   for (const group of counts.values()) {
     if (group.count === 1) {
       out.push(group.sample);
     } else {
-      out.push(
-        `[×${group.count} identical template${group.firstTs && group.lastTs ? ` | ${group.firstTs} → ${group.lastTs}` : ''}] ${group.sample.slice(0, 180)}`
-      );
+      const span =
+        group.minTs && group.maxTs && group.minTs !== group.maxTs
+          ? ` | ${group.minTs} → ${group.maxTs}`
+          : group.minTs
+            ? ` | at ${group.minTs}`
+            : '';
+      out.push(`[×${group.count} identical template${span}] ${group.sample.slice(0, 180)}`);
     }
   }
   out.push(...kept);
@@ -103,7 +152,8 @@ function runJsonlLogSift(lines: string[], mode: CompressionMode): EngineSubResul
 /**
  * LogSift — Structural server & agent log compressor.
  * Collapses repetitive INFO/DEBUG/TRACE log templates with occurrence counts and
- * time windows while keeping WARN, ERROR, FATAL, PANIC lines and stack traces verbatim.
+ * true chronological min → max time windows while keeping WARN, ERROR, FATAL, PANIC
+ * lines and stack traces verbatim.
  */
 export function runLogSift(raw: string, mode: CompressionMode): EngineSubResult {
   const lines = raw.split('\n');
@@ -116,18 +166,30 @@ export function runLogSift(raw: string, mode: CompressionMode): EngineSubResult 
   const retainedErrors: Array<{ lineNo: number; text: string }> = [];
 
   let collapsedCount = 0;
+  let nonEmptyCount = 0;
   let inStackTrace = false;
+  let prevGlobalTs: string | null = null;
+  let outOfOrderCount = 0;
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     const trimmed = line.trim();
     if (!trimmed) continue;
+    nonEmptyCount++;
 
     const lineNo = i + 1;
     const isCritical = CRITICAL_RE.test(trimmed);
     const isError = ERROR_RE.test(trimmed);
     const isWarn = WARN_RE.test(trimmed);
     const isStack = inStackTrace && STACK_FRAME_RE.test(line);
+
+    const ts = isStack ? null : extractTimestamp(trimmed);
+    if (ts) {
+      if (prevGlobalTs && compareTimestamps(ts, prevGlobalTs) < 0) {
+        outOfOrderCount++;
+      }
+      prevGlobalTs = ts;
+    }
 
     if (isCritical || isError || isStack) {
       inStackTrace = true;
@@ -158,11 +220,10 @@ export function runLogSift(raw: string, mode: CompressionMode): EngineSubResult 
 
     // Group repetitive INFO/DEBUG/TRACE/WARN-aggressive lines by normalized template
     const tmpl = normalizeTemplate(trimmed);
-    const ts = extractTimestamp(trimmed);
     const existing = templateGroups.get(tmpl);
     if (existing) {
       existing.count += 1;
-      existing.lastTs = ts ?? existing.lastTs;
+      updateRange(existing, ts);
       existing.lastLine = lineNo;
       collapsedCount += 1;
     } else {
@@ -170,37 +231,38 @@ export function runLogSift(raw: string, mode: CompressionMode): EngineSubResult 
         template: tmpl,
         sampleLine: trimmed,
         count: 1,
-        firstTs: ts,
-        lastTs: ts,
+        minTs: ts,
+        maxTs: ts,
         firstLine: lineNo,
         lastLine: lineNo,
       });
     }
   }
 
-  // Emit first line boundary for context
+  // Emit first/last non-empty line boundaries in safe mode metadata
   const firstNonEmpty = lines.find((l) => l.trim().length > 0);
   const lastNonEmpty = [...lines].reverse().find((l) => l.trim().length > 0);
 
   if (templateGroups.size > 0) {
     outputLines.push(
-      `# [LogSift Summary] ${lines.length} raw lines → ${templateGroups.size} unique templates (${collapsedCount} duplicates folded)`
+      `# [LogSift Summary] ${nonEmptyCount} non-empty lines → ${templateGroups.size} unique templates (${collapsedCount} duplicates folded)`
     );
+    if (outOfOrderCount > 0) {
+      outputLines.push(
+        `# [Timestamp Notice] Detected ${outOfOrderCount} backward timestamp step(s) in input; ranges below reflect true min → max.`
+      );
+    }
     for (const group of templateGroups.values()) {
-      if (group.count === 1 && mode === 'safe') {
-        outputLines.push(group.sampleLine);
-      } else if (group.count === 1 && mode !== 'aggressive') {
+      if (group.count === 1) {
         outputLines.push(group.sampleLine);
       } else {
         const span =
-          group.firstTs && group.lastTs && group.firstTs !== group.lastTs
-            ? ` | ${group.firstTs} → ${group.lastTs}`
-            : group.firstTs
-              ? ` | at ${group.firstTs}`
+          group.minTs && group.maxTs && group.minTs !== group.maxTs
+            ? ` | ${group.minTs} → ${group.maxTs}`
+            : group.minTs
+              ? ` | at ${group.minTs}`
               : '';
-        outputLines.push(
-          `[×${group.count}${span}] ${group.sampleLine}`
-        );
+        outputLines.push(`[×${group.count}${span}] ${group.sampleLine}`);
       }
     }
   }
@@ -238,6 +300,6 @@ export function runLogSift(raw: string, mode: CompressionMode): EngineSubResult 
     compressed,
     preservedSignals: preservedSignals.slice(0, 20),
     applied: true,
-    detail: `LogSift folded ${collapsedCount} repetitive lines into ${templateGroups.size} templates and kept ${retainedErrors.length} critical/trace lines verbatim.`,
+    detail: `LogSift folded ${collapsedCount} repetitive lines into ${templateGroups.size} templates and kept ${retainedErrors.length} critical/trace lines verbatim${outOfOrderCount > 0 ? ` (${outOfOrderCount} out-of-order timestamp(s) normalized via min/max)` : ''}.`,
   };
 }

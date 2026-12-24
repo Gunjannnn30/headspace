@@ -8,25 +8,28 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Activity, Download, Trash2 } from 'lucide-react';
-import { formatUsd } from '../engine';
+import { Activity, AlertTriangle, Download } from 'lucide-react';
+import { formatUsd, PRICING_SNAPSHOT_DATE } from '../engine';
 import type { SessionHistoryItem } from '../engine';
-import { Badge, StatCard } from './UiPrimitives';
+import { Badge, ConfirmDeleteButton, StatCard } from './UiPrimitives';
 
 export function AnalyticsView({
   history,
   onClearHistory,
+  theme,
+  storageWarning,
 }: {
   history: SessionHistoryItem[];
   onClearHistory: () => void;
+  theme: 'dark' | 'light';
+  storageWarning: string | null;
 }) {
   const stats = useMemo(() => {
     const runs = history.length;
     const totalSaved = history.reduce((s, r) => s + r.tokensSaved, 0);
     const totalBefore = history.reduce((s, r) => s + r.tokensBefore, 0);
     const avgPct = totalBefore > 0 ? +((totalSaved / totalBefore) * 100).toFixed(1) : 0;
-    const avgLatency =
-      runs > 0 ? history.reduce((s, r) => s + r.latencyMs, 0) / runs : 0;
+    const avgLatency = runs > 0 ? history.reduce((s, r) => s + r.latencyMs, 0) / runs : 0;
     const totalSavedPer1k = history.reduce((s, r) => s + r.savedUsdPer1k, 0);
     return { runs, totalSaved, avgPct, avgLatency, totalSavedPer1k };
   }, [history]);
@@ -38,6 +41,25 @@ export function AnalyticsView({
     }
     return [...map.entries()].map(([engine, tokensSaved]) => ({ engine, tokensSaved }));
   }, [history]);
+
+  const tooltipStyle =
+    theme === 'light'
+      ? {
+          backgroundColor: '#ffffff',
+          borderColor: 'rgba(15,23,42,0.12)',
+          borderRadius: '10px',
+          fontSize: '12px',
+          color: '#0f172a',
+        }
+      : {
+          backgroundColor: '#0f151f',
+          borderColor: 'rgba(255,255,255,0.12)',
+          borderRadius: '10px',
+          fontSize: '12px',
+          color: '#f1f5f9',
+        };
+  const axisTickColor = theme === 'light' ? '#475569' : '#98a8be';
+  const gridStroke = theme === 'light' ? 'rgba(15,23,42,0.08)' : 'rgba(148,163,184,0.14)';
 
   const handleExport = () => {
     const blob = new Blob([JSON.stringify(history, null, 2)], {
@@ -52,111 +74,118 @@ export function AnalyticsView({
   };
 
   return (
-    <div className="hs-fade-in flex flex-col gap-5">
+    <div className="hs-fade-in flex flex-col gap-4 min-w-0">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div>
+        <div className="min-w-0">
           <Badge tone="accent" className="mb-2">
-            <Activity className="h-3 w-3" /> Local Persistent Telemetry
+            <Activity className="h-3 w-3" aria-hidden="true" /> Local-Only Telemetry
           </Badge>
           <h1 className="text-2xl font-bold tracking-tight text-[var(--hs-text)]">
             Savings Analytics Ledger
           </h1>
           <p className="mt-1 max-w-2xl text-sm text-[var(--hs-text-muted)]">
-            Tracks every run you log from the Studio tab inside your browser’s{' '}
-            <code className="font-mono">localStorage</code> — exportable as JSON at any time.
+            Stored strictly in this browser’s <code className="font-mono">localStorage</code> (max 100
+            logged runs). Export downloads a local JSON file — nothing is transmitted to any server.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
             disabled={history.length === 0}
             onClick={handleExport}
-            className="hs-btn-ghost inline-flex items-center gap-1.5 px-3 py-2 text-xs disabled:opacity-40"
+            className="hs-btn-ghost inline-flex items-center gap-1.5 px-3 py-2 text-xs disabled:opacity-40 disabled:cursor-not-allowed"
           >
-            <Download className="h-3.5 w-3.5" /> Export JSON
+            <Download className="h-3.5 w-3.5" aria-hidden="true" /> Export Local JSON
           </button>
-          <button
-            type="button"
+          <ConfirmDeleteButton
+            label="Clear"
+            confirmLabel="Confirm clear?"
             disabled={history.length === 0}
-            onClick={onClearHistory}
-            className="hs-btn-ghost inline-flex items-center gap-1.5 px-3 py-2 text-xs text-[var(--hs-rose)] disabled:opacity-40"
-          >
-            <Trash2 className="h-3.5 w-3.5" /> Clear
-          </button>
+            onConfirm={onClearHistory}
+            className="px-3 py-2"
+          />
         </div>
       </div>
 
+      {storageWarning && (
+        <div
+          role="alert"
+          className="flex items-center gap-2 rounded-xl border border-[color-mix(in_srgb,var(--hs-amber)_35%,transparent)] bg-[var(--hs-amber-soft)] px-3.5 py-2 text-xs text-[var(--hs-amber)]"
+        >
+          <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{storageWarning}</span>
+        </div>
+      )}
+
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard label="Logged Runs" value={String(stats.runs)} sub="Saved locally" />
+        <StatCard label="Logged Runs" value={String(stats.runs)} sub="Saved locally in browser" />
         <StatCard
-          label="Cumulative Saved"
+          label="Cumulative Saved (est.)"
           value={`${stats.totalSaved.toLocaleString()} tok`}
           sub={`${stats.avgPct}% weighted reduction`}
           tone="accent"
         />
         <StatCard
-          label="Mean Latency"
+          label="Mean Single-Run Time"
           value={`${stats.avgLatency.toFixed(2)} ms`}
-          sub="In-browser execution"
+          sub="Browser timing (incl. JIT/GC)"
           tone="cyan"
         />
         <StatCard
-          label="Combined / 1K Calls"
+          label="Summed Est. / 1K Calls"
           value={formatUsd(stats.totalSavedPer1k)}
-          sub="Summed across logged runs"
+          sub={`Illustrative (${PRICING_SNAPSHOT_DATE})`}
           tone="accent"
         />
       </div>
 
       {byEngine.length > 0 && (
-        <div className="hs-card p-4">
+        <div className="hs-card min-w-0 p-4">
           <h2 className="mb-3 text-sm font-semibold text-[var(--hs-text)]">
-            Tokens Saved by Engine
+            Estimated Tokens Saved by Engine
           </h2>
           <div className="h-60 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={byEngine} margin={{ top: 6, right: 12, left: -10, bottom: 6 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.14)" />
-                <XAxis dataKey="engine" tick={{ fill: '#94a3b8', fontSize: 11 }} />
-                <YAxis tick={{ fill: '#94a3b8', fontSize: 11 }} />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: '#0f151f',
-                    borderColor: 'rgba(255,255,255,0.12)',
-                    borderRadius: '10px',
-                    fontSize: '12px',
-                    color: '#f0f4f8',
-                  }}
+                <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />
+                <XAxis dataKey="engine" tick={{ fill: axisTickColor, fontSize: 11 }} />
+                <YAxis tick={{ fill: axisTickColor, fontSize: 11 }} />
+                <Tooltip contentStyle={tooltipStyle} />
+                <Bar
+                  isAnimationActive={false}
+                  dataKey="tokensSaved"
+                  name="Tokens Saved (est.)"
+                  fill={theme === 'light' ? '#0284c7' : '#38bdf8'}
+                  radius={[6, 6, 0, 0]}
                 />
-                <Bar dataKey="tokensSaved" name="Tokens Saved" fill="#38bdf8" radius={[6, 6, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </div>
       )}
 
-      <div className="hs-card overflow-hidden">
+      <div className="hs-card overflow-hidden min-w-0">
         <div className="border-b border-[var(--hs-border)] px-4 py-3">
-          <h2 className="text-sm font-semibold text-[var(--hs-text)]">Run History</h2>
+          <h2 className="text-sm font-semibold text-[var(--hs-text)]">Local Run History</h2>
         </div>
         {history.length === 0 ? (
           <div className="p-10 text-center text-xs text-[var(--hs-text-muted)]">
-            No runs logged yet. Click <strong>Log Run to Analytics</strong> in the Studio view to
-            record compression snapshots.
+            No runs logged yet. Click <strong>Log Run</strong> in Compression Studio to record
+            snapshots in this browser.
           </div>
         ) : (
           <div className="hs-scroller overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="w-full min-w-[660px] text-left text-xs">
               <thead className="bg-[var(--hs-surface-elevated)] text-[11px] uppercase tracking-wider text-[var(--hs-text-dim)]">
                 <tr>
                   <th className="px-4 py-2.5">Timestamp</th>
                   <th className="px-4 py-2.5">Label</th>
                   <th className="px-4 py-2.5">Engine</th>
                   <th className="px-4 py-2.5">Mode</th>
-                  <th className="px-4 py-2.5 text-right">Before → After</th>
+                  <th className="px-4 py-2.5 text-right">Before → After (est.)</th>
                   <th className="px-4 py-2.5 text-right">Saved</th>
-                  <th className="px-4 py-2.5 text-right">Vault Ref</th>
+                  <th className="px-4 py-2.5 text-right">Local Vault Ref</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--hs-border)]">
